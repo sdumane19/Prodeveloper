@@ -2,6 +2,7 @@ import 'dotenv/config';
 import { randomUUID } from 'node:crypto';
 import http from 'node:http';
 import { runIsolatedBuild } from './build-runner.mjs';
+import { validateWebProject } from './web-qa.mjs';
 import { githubOAuthConfigured, initializeGitHubStore, createGitHubState, consumeGitHubState, saveGitHubConnection, getGitHubConnection, getGitHubToken, deleteGitHubConnection, closeGitHubStore } from './github-store.mjs';
 import { initializeAuthStore, checkAuthStore, closeAuthStore, isAuthConfigured, registerAccount, loginAccount, createSession, findSession, deleteSession, listUserProjects, saveUserProject, deleteUserProject, sessionCookie, clearSessionCookie, readSessionCookie, isSameOriginRequest } from './auth-store.mjs';
 
@@ -709,7 +710,7 @@ const server = http.createServer(async (req, res) => {
     }
     return;
   }
-  if (req.method !== 'POST' || !['/api/plan', '/api/generate', '/api/build', '/api/repair', '/api/regenerate-file'].includes(url.pathname)) {
+  if (req.method !== 'POST' || !['/api/plan', '/api/generate', '/api/build', '/api/qa', '/api/repair', '/api/regenerate-file'].includes(url.pathname)) {
     return send(res, 404, { error: 'NOT_FOUND', message: 'Route not found.' });
   }
 
@@ -719,6 +720,11 @@ const server = http.createServer(async (req, res) => {
     const body = await readJson(req);
     const prompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
     const kind = typeof body.kind === 'string' ? body.kind.trim() : '';
+    if (url.pathname === '/api/qa') {
+      if (!['App', 'Website'].includes(kind)) return send(res, 400, { error: 'WEB_QA_PROJECT_TYPE', message: 'Static web QA currently supports App and Website projects.' });
+      const qa = validateWebProject(body.files);
+      return send(res, 200, { qa });
+    }
     if (url.pathname === '/api/build') {
       if (process.env.PROMPTX_BUILD_ENABLED !== 'true') return send(res, 503, { error: 'BUILD_RUNNER_DISABLED', message: 'The isolated build runner is disabled. Enable it only after Docker is configured and reviewed.' });
       if (!['2D Game', '3D Game'].includes(kind)) return send(res, 400, { error: 'INVALID_PROJECT_TYPE', message: 'The isolated runner currently supports Godot 2D and 3D game projects only.' });
