@@ -48,3 +48,8 @@ jobs:
 
       - name: Build API container image
         run: docker build --pull -f Dockerfile -t promptx-api:ci .
+
+      - name: Validate Docker Compose deployment configuration
+        env:
+          POSTGRES_PASSWORD: promptx_ci_password_1234567890
+        run: docker compose -f compose.yaml config --quiet
