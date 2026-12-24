@@ -314,3 +314,10 @@ Production setup now has a preflight command at `ops/preflight-production.sh`. I
 The production environment example now uses a placeholder for a pinned `sha-<commit>` image tag rather than defaulting to `latest`. CI syntax-checks the new preflight script. See [the production deployment runbook](docs/PRODUCTION_RUNBOOK.md) for host/TLS assumptions, setup, deploy, health verification, encrypted backup, restore testing and rollback steps.
 
 This milestone improves repeatability but does not deploy a live hosted service or provision DNS, TLS, cloud infrastructure, monitoring or managed database availability. A real production launch still requires an operator-controlled host and secrets.
+
+
+### Milestone 20 — Live API HTTP smoke tests
+
+The Node test suite now starts the actual API server as a child process with production-like configuration and no AI/database secrets. It checks the health response and cache/security headers, rejects unsupported content types and malformed JSON, rejects web QA requests for unsupported project types, confirms the isolated build route stays disabled when not explicitly enabled, and verifies unknown routes return a structured 404. The test shuts down the child server after the checks. CI also syntax-checks this test file.
+
+These smoke tests exercise the HTTP server and route handling, unlike frontend-only tests that mock API responses. They do not replace a live deployment test with real OAuth credentials, a real AI provider, external TLS, mobile devices or the optional Godot worker.
