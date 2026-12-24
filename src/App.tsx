@@ -129,7 +129,7 @@ export default function App() {
   const [accountEmail, setAccountEmail] = useState('');
   const [accountPassword, setAccountPassword] = useState('');
   const [accountBusy, setAccountBusy] = useState(false);
-  const [cloudBusy, setCloudBusy] = useState(false);
+  const [cloudBusy, setCloudBusy] = useState(false);\n  const [githubConnection, setGithubConnection] = useState<{ id: string; login: string; connectedAt: string } | null>(null);\n  const [githubRepos, setGithubRepos] = useState<{ id: number; name: string; fullName: string; url: string; private: boolean; updatedAt: string }[]>([]);\n  const [githubRepoName, setGithubRepoName] = useState('');\n  const [githubBusy, setGithubBusy] = useState(false);
   const [tab, setTab] = useState<'build' | 'projects' | 'system'>('build');
   const [systemHealth, setSystemHealth] = useState<SystemHealth | null>(null);
   const [systemCheckedAt, setSystemCheckedAt] = useState<number | null>(null);
@@ -557,6 +557,14 @@ export default function App() {
       </section> : tab === 'projects' ? <section className="content">
         <div className="eyebrow"><span/> YOUR WORKSPACE</div><h1>My <strong>projects.</strong></h1><p className="intro">Your product ideas, organized in one place.</p>
         <div className="project-toolbar"><span>{projects.length} saved project{projects.length === 1 ? '' : 's'} · stored in this browser</span><div className="project-toolbar-actions"><button onClick={() => syncCloudProjects()} disabled={cloudBusy}><Save size={13}/> {cloudBusy ? "Syncing..." : "Sync cloud"}</button><button onClick={importProjectBackup}><FolderKanban size={13}/> Import backup</button><button className="primary" onClick={() => { setActiveProjectId(null); setPrompt(''); setPlan(null); setGeneratedFiles([]); setTab('build'); }}><Plus size={15}/> New project</button></div></div>
+        <section className="github-panel">
+          <div className="github-panel-heading"><div><span className="eyebrow"><span/> SOURCE CONTROL</span><h2>GitHub <strong>connection.</strong></h2><p>{githubConnection ? 'Connected as @' + githubConnection.login : 'Connect your GitHub account to manage project repositories.'}</p></div>
+            {githubConnection ? <button onClick={disconnectGitHub} disabled={githubBusy}>Disconnect</button> : <button className="primary" onClick={connectGitHub} disabled={githubBusy}>{githubBusy ? 'Connecting…' : 'Connect GitHub'}</button>}
+          </div>
+          {githubConnection && <div className="github-repo-create"><input value={githubRepoName} onChange={event => setGithubRepoName(event.target.value)} placeholder="New public repository name" maxLength={100}/><button onClick={createGitHubRepository} disabled={githubBusy || !githubRepoName.trim()}>Create repository</button><button onClick={loadGitHubRepositories} disabled={githubBusy}>Refresh list</button></div>}
+          {githubRepos.length > 0 && <ul className="github-repo-list">{githubRepos.map(repo => <li key={repo.id}><a href={repo.url} target="_blank" rel="noreferrer">{repo.fullName}</a><small>Updated {new Date(repo.updatedAt).toLocaleDateString()}</small></li>)}</ul>}
+          <small className="github-note">Initial integration supports public repositories only. Source-file publishing is the next step.</small>
+        </section>
         {projects.length === 0 ? <div className="empty"><FolderKanban size={30}/><b>No projects yet</b><small>Create your first project plan to get started.</small></div> : <div className="project-grid">{projects.map(p => <article className="project" key={p.id}><div><span>{p.kind}</span><small>{p.status}</small></div><h3>{p.name}</h3><p>{p.prompt}</p><div className="project-meta"><span>Updated {new Date(p.updatedAt).toLocaleString()}</span><span>{p.files?.length || 0} files · {p.versions?.length || 0} versions</span></div><div className="project-actions"><button onClick={() => openProject(p)}><FolderKanban size={13}/> Open</button><button onClick={() => renameProject(p)}><Pencil size={13}/> Rename</button><button onClick={() => exportProjectBackup(p)}><ArrowUpRight size={13}/> Backup</button><button onClick={() => deleteProject(p)}><Trash2 size={13}/> Delete</button></div>{p.versions?.length > 0 && <details className="version-list"><summary><History size={13}/> Version history ({p.versions.length})</summary>{[...p.versions].reverse().map(v => <div className="version-row" key={v.id}><span><b>{v.label}</b><small>{new Date(v.savedAt).toLocaleString()} · {v.files.length} files</small></span><button onClick={() => restoreVersion(p, v)}>Restore</button></div>)}</details>}</article>)}</div>}
       </section> : <section className="content">
         <div className="eyebrow"><span/> PLATFORM OPERATIONS</div>
