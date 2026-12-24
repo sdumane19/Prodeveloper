@@ -135,6 +135,7 @@ export default function App() {
   const [githubRepos, setGithubRepos] = useState<{ id: number; name: string; fullName: string; url: string; private: boolean; updatedAt: string }[]>([]);
   const [githubRepoName, setGithubRepoName] = useState('');
   const [githubBusy, setGithubBusy] = useState(false);
+  const [githubSyncPreview, setGithubSyncPreview] = useState<{ repository: string; branch: string; headSha: string; pushFiles: (GeneratedFile & { expectedSha: string | null })[]; counts: { local: number; remote: number; conflicts: number; newRemote: number; newLocal: number }; conflicts: string[] } | null>(null);
   const [tab, setTab] = useState<'build' | 'projects' | 'system'>('build');
   const [systemHealth, setSystemHealth] = useState<SystemHealth | null>(null);
   const [systemCheckedAt, setSystemCheckedAt] = useState<number | null>(null);
@@ -301,19 +302,52 @@ export default function App() {
       const baseline = new Map(project.githubSync.files.map(file => [file.path, file]));
       const local = new Map(project.files.map(file => [file.path, file]));
       const remote = new Map((data.files as (GeneratedFile & { sha: string })[]).map(file => [file.path, file]));
-      let localOnly = 0, remoteOnly = 0, conflicts = 0, unchanged = 0, newRemote = 0, newLocal = 0;
+      const pushFiles: (GeneratedFile & { expectedSha: string | null })[] = [];
+      const conflicts: string[] = [];
+      let localOnly = 0, remoteOnly = 0, newRemote = 0, newLocal = 0;
       for (const path of new Set([...baseline.keys(), ...local.keys(), ...remote.keys()])) {
         const base = baseline.get(path), left = local.get(path), right = remote.get(path);
-        if (!base) { if (left && right && left.content !== right.content) conflicts++; else if (right) newRemote++; else if (left) newLocal++; continue; }
-        const localChanged = !!left && left.content !== base.content;
-        const remoteChanged = !!right && right.content !== base.content;
-        if (localChanged && remoteChanged && left?.content !== right?.content) conflicts++;
-        else if (localChanged && !remoteChanged) localOnly++;
+        if (!base) {
+          if (left && right) { if (left.content !== right.content) conflicts.push(path); }
+          else if (left) { newLocal++; pushFiles.push({ ...left, expectedSha: null }); }
+          else if (right) newRemote++;
+          continue;
+        }
+        if (!left || !right) { conflicts.push(path + ' (deleted on one side)'); continue; }
+        const localChanged = left.content !== base.content;
+        const remoteChanged = right.content !== base.content;
+        if (localChanged && remoteChanged && left.content !== right.content) conflicts.push(path);
+        else if (localChanged && !remoteChanged) { localOnly++; pushFiles.push({ ...left, expectedSha: right.sha }); }
         else if (remoteChanged && !localChanged) remoteOnly++;
-        else unchanged++;
       }
-      setNotice('Sync preview for ' + fullName + ': ' + localOnly + ' local change(s), ' + remoteOnly + ' GitHub change(s), ' + conflicts + ' conflict(s), ' + newRemote + ' new remote file(s), ' + newLocal + ' new local file(s). Nothing was changed.');
-    } catch (error) { setNotice(error instanceof Error ? error.message : 'Could not compare GitHub source.'); }
+      const preview = { repository: fullName, branch: data.branch, headSha: data.headSha, pushFiles, counts: { local: localOnly, remote: remoteOnly, conflicts: conflicts.length, newRemote, newLocal }, conflicts };
+      setGithubSyncPreview(preview);
+      setNotice('Sync preview ready. ' + (conflicts.length ? 'Resolve conflicts before applying.' : 'Safe changes can now be applied.'));
+    } catch (error) { setGithubSyncPreview(null); setNotice(error instanceof Error ? error.message : 'Could not compare GitHub source.'); }
+    finally { setGithubBusy(false); }
+  }
+
+  async function applyGitHubSync() {
+    const preview = githubSyncPreview;
+    const project = projects.find(item => item.id === activeProjectId);
+    if (!preview || !project) return;
+    if (preview.counts.conflicts) { setNotice('Resolve every conflicting file before applying sync.'); return; }
+    setGithubBusy(true);
+    try {
+      if (preview.pushFiles.length) {
+        const response = await fetch('/api/integrations/github/repositories/sync', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ fullName: preview.repository, branch: preview.branch, expectedHeadSha: preview.headSha, files: preview.pushFiles }) });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.message || 'GitHub rejected the sync. Refresh the preview and try again.');
+      }
+      const pullResponse = await fetch('/api/integrations/github/repositories/pull', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ fullName: preview.repository }) });
+      const pulled = await pullResponse.json();
+      if (!pullResponse.ok) throw new Error(pulled.message || 'Changes were pushed, but the refreshed project could not be loaded. Pull source to refresh.');
+      const baseline = { repository: preview.repository, branch: pulled.branch, syncedAt: Date.now(), files: pulled.files.map((file: GeneratedFile & { sha: string }) => ({ path: file.path, sha: file.sha, content: file.content })) };
+      const updated = { ...project, files: pulled.files, githubSync: baseline, updatedAt: Date.now(), status: 'Synced with GitHub' };
+      storeProject(updated, 'Synced with ' + preview.repository);
+      setGeneratedFiles(pulled.files); setPlan(project.plan); setGithubSyncPreview(null);
+      setNotice('Sync complete. ' + preview.pushFiles.length + ' local file(s) pushed and GitHub changes pulled.');
+    } catch (error) { setNotice(error instanceof Error ? error.message : 'Could not apply GitHub sync.'); }
     finally { setGithubBusy(false); }
   }
 
@@ -684,6 +718,7 @@ export default function App() {
           {githubRepos.length > 0 && <ul className="github-repo-list">{githubRepos.map(repo => <li key={repo.id}><a href={repo.url} target="_blank" rel="noreferrer">{repo.fullName}</a><small>Updated {new Date(repo.updatedAt).toLocaleDateString()}</small></li>)}</ul>}
           {githubConnection && <div className="github-publish-list"><strong>Publish active project</strong>{projects.filter(project => project.id === activeProjectId && project.files?.length > 0).length === 0 ? <small>Open a project with generated source files first.</small> : githubRepos.length === 0 ? <small>Create or refresh a public repository to publish into.</small> : githubRepos.map(repo => <div className="github-publish-row" key={'publish-' + repo.id}><span>{repo.fullName}</span><button onClick={() => publishActiveProject(repo.fullName)} disabled={githubBusy}>{githubBusy ? 'Publishing…' : 'Publish source'}</button></div>)}</div>}
           <div className="github-pull-list"><strong>Pull into active project / sync preview</strong>{githubRepos.map(repo => <div className="github-publish-row" key={'pull-' + repo.id}><span>{repo.fullName}</span><div><button onClick={() => pullGitHubProject(repo.fullName)} disabled={githubBusy || !projects.some(project => project.id === activeProjectId)}>{githubBusy ? 'Working…' : 'Pull source'}</button><button onClick={() => previewGitHubSync(repo.fullName)} disabled={githubBusy || !projects.some(project => project.id === activeProjectId)}>{githubBusy ? 'Checking…' : 'Preview sync'}</button></div></div>)}</div>
+          {githubSyncPreview && <div className="github-sync-preview"><strong>Sync preview: {githubSyncPreview.repository}</strong><p>{githubSyncPreview.counts.local} local changes · {githubSyncPreview.counts.remote} GitHub changes · {githubSyncPreview.counts.newLocal} new local files · {githubSyncPreview.counts.newRemote} new GitHub files · {githubSyncPreview.counts.conflicts} conflicts</p>{githubSyncPreview.conflicts.length > 0 && <ul>{githubSyncPreview.conflicts.map(path => <li key={path}>{path}</li>)}</ul>}<button onClick={applyGitHubSync} disabled={githubBusy || githubSyncPreview.counts.conflicts > 0}>{githubBusy ? 'Syncing…' : 'Apply safe sync'}</button><button onClick={() => setGithubSyncPreview(null)} disabled={githubBusy}>Dismiss</button></div>}
           <small className="github-note">Public repositories only. Pulling replaces the active project's generated file list. Review and save a backup first if you need to preserve local edits.</small>
         </section>
         {projects.length === 0 ? <div className="empty"><FolderKanban size={30}/><b>No projects yet</b><small>Create your first project plan to get started.</small></div> : <div className="project-grid">{projects.map(p => <article className="project" key={p.id}><div><span>{p.kind}</span><small>{p.status}</small></div><h3>{p.name}</h3><p>{p.prompt}</p><div className="project-meta"><span>Updated {new Date(p.updatedAt).toLocaleString()}</span><span>{p.files?.length || 0} files · {p.versions?.length || 0} versions</span></div><div className="project-actions"><button onClick={() => openProject(p)}><FolderKanban size={13}/> Open</button><button onClick={() => renameProject(p)}><Pencil size={13}/> Rename</button><button onClick={() => exportProjectBackup(p)}><ArrowUpRight size={13}/> Backup</button><button onClick={() => deleteProject(p)}><Trash2 size={13}/> Delete</button></div>{p.versions?.length > 0 && <details className="version-list"><summary><History size={13}/> Version history ({p.versions.length})</summary>{[...p.versions].reverse().map(v => <div className="version-row" key={v.id}><span><b>{v.label}</b><small>{new Date(v.savedAt).toLocaleString()} · {v.files.length} files</small></span><button onClick={() => restoreVersion(p, v)}>Restore</button></div>)}</details>}</article>)}</div>}
