@@ -216,9 +216,9 @@ chmod 600 "$HOME/promptx-backup-identity.txt"
 age-keygen -y "$HOME/promptx-backup-identity.txt"  # copy this public recipient into AGE_RECIPIENT
 
 export AGE_RECIPIENT="age1..."
-ops/backup-postgres.sh
-ops/verify-postgres-backup.sh backups/promptx-postgres-YYYYMMDDTHHMMSSZ.dump.age
-PROMPTX_HEALTH_URL="https://your-domain.example/api/health" ops/check-production-health.sh
+bash ops/backup-postgres.sh
+bash ops/verify-postgres-backup.sh backups/promptx-postgres-YYYYMMDDTHHMMSSZ.dump.age
+PROMPTX_HEALTH_URL="https://your-domain.example/api/health" bash ops/check-production-health.sh
 ```
 
 Schedule backups daily and health checks every few minutes using the host's scheduler (cron or systemd timers). Copy encrypted backup files and their checksum files to separate off-host storage; a local backup directory alone does not protect against host or disk loss. Keep the age private identity separate from the server and backup destination. Restrict backup-directory permissions and test recovery regularly. These scripts are operator-run helpers; this repository does not configure a cloud backup destination, scheduler, alert service, or production host automatically.
