@@ -1,10 +1,14 @@
-name: Publish PROMPTX API image
+name: Publish PROMPTX containers
 
 on:
   push:
     branches: [main]
     paths:
       - 'Dockerfile'
+      - 'Dockerfile.web'
+      - 'nginx.promptx.conf'
+      - 'index.html'
+      - 'src/**'
       - 'server/**'
       - 'package.json'
       - '.github/workflows/publish-container.yml'
@@ -52,5 +56,29 @@ jobs:
       - name: Smoke-test published image startup
         run: |
           IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}:sha-${GITHUB_SHA::7}"
+          docker pull "$IMAGE"
+          docker image inspect "$IMAGE"
+
+      - name: Prepare frontend image metadata
+        id: web-meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}-web
+          tags: |
+            type=raw,value=latest
+            type=sha,prefix=sha-
+
+      - name: Build and publish frontend image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile.web
+          push: true
+          tags: ${{ steps.web-meta.outputs.tags }}
+          labels: ${{ steps.web-meta.outputs.labels }}
+
+      - name: Pull and inspect published frontend image
+        run: |
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}-web:sha-${GITHUB_SHA::7}"
           docker pull "$IMAGE"
           docker image inspect "$IMAGE"
