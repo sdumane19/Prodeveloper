@@ -93,7 +93,7 @@ export default function App() {
       <button className={tab === 'projects' ? 'nav active' : 'nav'} onClick={() => setTab('projects')}><FolderKanban size={17}/> My projects <span className="nav-count">{projects.length}</span></button>
       <div className="side-label">PLATFORM</div>
       <div className="platform-note"><Layers3 size={16}/><span>Apps · Websites · Games</span></div>
-      <div className="sidebar-bottom"><div className="capacity"><div><span>BUILD PIPELINE</span><Activity size={14}/></div><b>AI planning online</b><small>Code generation is next</small></div><div className="account"><div>PX</div><span><b>My account</b><small>Local workspace</small></span></div></div>
+      <div className="sidebar-bottom"><div className="capacity"><div><span>BUILD PIPELINE</span><Activity size={14}/></div><b>AI planning online</b><small>Code generation available</small></div><div className="account"><div>PX</div><span><b>My account</b><small>Local workspace</small></span></div></div>
     </aside>
     <main className="main">
       <header className="topbar"><div><span>Workspace</span><i>/</i><b>{tab === 'build' ? 'New build' : 'My projects'}</b></div><div className="system"><span className="online-dot"/> Planning API ready <div className="avatar">PX</div></div></header>
@@ -129,7 +129,7 @@ export default function App() {
         <div className="section-heading"><b>START WITH A TEMPLATE</b><span>Choose a direction</span></div>
         <div className="starter-grid">{starters.map(item => <button className="starter" key={item.title} onClick={() => setPrompt(item.prompt)}><div><item.icon size={18}/></div><span><b>{item.title}</b><small>{item.prompt}</small></span><ChevronRight size={16}/></button>)}</div>
         <div className="roadmap-strip"><div><Cpu size={18}/></div><span><b>From prompt to production</b><small>Plan → generate source → build in isolation → preview → test → export.</small></span><button onClick={() => setNotice('Roadmap: ' + roadmap.join(' → '))}>View roadmap <ArrowUpRight size={14}/></button></div>
-        <p className="disclaimer">The planning engine creates a blueprint only. It does not generate or execute project code yet.</p>
+        <p className="disclaimer">PROMPTX can now generate starter source files. Generated files are review-only and are not executed on the server.</p>
       </section> : <section className="content">
         <div className="eyebrow"><span/> YOUR WORKSPACE</div><h1>My <strong>projects.</strong></h1><p className="intro">Your product ideas, organized in one place.</p>
         {projects.length === 0 ? <div className="empty"><FolderKanban size={30}/><b>No projects yet</b><small>Create your first project plan to get started.</small><button className="primary" onClick={() => setTab('build')}><Plus size={15}/> New project</button></div> : <div className="project-grid">{projects.map(p => <article className="project" key={p.id}><div><span>{p.kind}</span><small>{p.status}</small></div><h3>{p.name}</h3><p>{p.prompt}</p></article>)}</div>}
