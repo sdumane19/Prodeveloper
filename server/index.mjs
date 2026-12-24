@@ -266,7 +266,7 @@ const server = http.createServer(async (req, res) => {
   if (req.method !== 'POST' || !['/api/plan', '/api/generate', '/api/build'].includes(url.pathname)) {
     return send(res, 404, { error: 'NOT_FOUND', message: 'Route not found.' });
   }
-  if (rateLimited(req)) return send(res, 429, { error: 'RATE_LIMITED', message: 'Too many requests. Please wait a minute and try again.' });
+
   const contentType = req.headers['content-type'] || '';
   if (!contentType.includes('application/json')) return send(res, 415, { error: 'JSON_REQUIRED', message: 'Send a JSON request.' });
   try {
