@@ -5,6 +5,7 @@ import {
   clearSessionCookie,
   isSameOriginRequest,
   readSessionCookie,
+  readBearerToken,
   sessionCookie
 } from './auth-store.mjs';
 
@@ -67,4 +68,12 @@ test('origin validation falls back to exact request host when no allowlist is co
 
 test('database readiness reports unavailable when no pool is initialized', async () => {
   assert.deepEqual(await checkAuthStore(), { configured: false, connected: false });
+});
+
+test('bearer token reader accepts only a well-formed Authorization header', () => {
+  const token = 'A'.repeat(43);
+  assert.equal(readBearerToken({ headers: { authorization: 'Bearer ' + token } }), token);
+  assert.equal(readBearerToken({ headers: { authorization: 'Basic ' + token } }), '');
+  assert.equal(readBearerToken({ headers: { authorization: 'Bearer short' } }), '');
+  assert.equal(readBearerToken({ headers: {} }), '');
 });
