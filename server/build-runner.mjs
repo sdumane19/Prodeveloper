@@ -75,6 +75,7 @@ export async function runIsolatedBuild(files, kind) {
   const root = await mkdtemp(path.join(os.tmpdir(), 'promptx-build-'));
   try {
     await chmod(root, 0o777);
+    await mkdir(path.join(root, '.godot'), { recursive: true });
     for (const file of files) {
       const destination = path.resolve(root, file.path);
       if (!destination.startsWith(root + path.sep)) throw new Error('UNSAFE_BUILD_PATH');
