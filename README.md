@@ -305,3 +305,12 @@ The CI pipeline now installs a real Chromium browser and runs Playwright tests a
 ### Milestone 18 — Cloud project deletion safety
 
 Deleting a project that has a cloud ID now requires an active PROMPTX account session and removes the server-side copy before removing the local copy. If the user is signed out, the app keeps the local project and opens the account flow; if the cloud delete fails, it preserves the local project and reports the error. A missing remote record is treated as already deleted. Browser end-to-end coverage verifies that the remote DELETE request succeeds before the project disappears from the workspace.
+
+
+### Milestone 19 — Production deployment preflight and runbook
+
+Production setup now has a preflight command at `ops/preflight-production.sh`. It checks the production environment file without sourcing it or printing secrets, requires a long URL-safe database password, exact HTTPS browser origins, an immutable GitHub Actions commit image tag, a valid web port, and a valid production Compose configuration. It warns when the server-side AI key is absent or the environment file permissions are broad. The preflight never starts or changes containers.
+
+The production environment example now uses a placeholder for a pinned `sha-<commit>` image tag rather than defaulting to `latest`. CI syntax-checks the new preflight script. See [the production deployment runbook](docs/PRODUCTION_RUNBOOK.md) for host/TLS assumptions, setup, deploy, health verification, encrypted backup, restore testing and rollback steps.
+
+This milestone improves repeatability but does not deploy a live hosted service or provision DNS, TLS, cloud infrastructure, monitoring or managed database availability. A real production launch still requires an operator-controlled host and secrets.
