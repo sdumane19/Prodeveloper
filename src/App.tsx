@@ -23,6 +23,90 @@ const starters = [
 ];
 const roadmap = ['Workspace', 'AI planning API', 'Code generation', 'Isolated build runner', 'Live preview and QA', 'GitHub sync and export'];
 
+
+function createStaticPreview(files: GeneratedFile[]) {
+  const page = files.find(file => file.path === 'index.html' || file.path.endsWith('/index.html'));
+  if (!page) return null;
+  let html = page.content
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, '')
+    .replace(/<iframe\b[^>]*>[\s\S]*?<\/iframe\s*>/gi, '')
+    .replace(/<(?:object|embed|base)\b[^>]*>/gi, '');
+  const css = files.filter(file => file.path.endsWith('.css')).map(file => file.content.replace(/<\/style/gi, '<\\/style')).join('\n');
+  const policy = '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'none\'; connect-src \'none\'; img-src data: blob:; style-src \'unsafe-inline\'; font-src data:; media-src data:; frame-src \'none\'; object-src \'none\'; base-uri \'none\'; form-action \'none\'">';
+  const styles = css ? '<style>' + css + '</style>' : '';
+  const injected = policy + styles;
+  if (/<head\b[^>]*>/i.test(html)) html = html.replace(/<head\b[^>]*>/i, match => match + injected);
+  else html = '<head>' + injected + '</head>' + html;
+  return html;
+}
+
+function createTarArchive(files: GeneratedFile[], projectName: string) {
+  const encoder = new TextEncoder();
+  const chunks: Uint8Array[] = [];
+  const write = (target: Uint8Array, offset: number, length: number, value: string) => {
+    target.set(encoder.encode(value).slice(0, length), offset);
+  };
+  const octal = (target: Uint8Array, offset: number, length: number, value: number) => {
+    write(target, offset, length, value.toString(8).padStart(length - 1, '0') + '\0');
+  };
+  const paxRecord = (key: string, value: string) => {
+    const body = ' ' + key + '=' + value + '\n';
+    let length = body.length + 1;
+    while (String(length).length + body.length !== length) length = String(length).length + body.length;
+    return String(length) + body;
+  };
+  const entries = [...files, {
+    path: 'PROMPTX-PROJECT.json',
+    language: 'json',
+    purpose: 'PROMPTX project manifest',
+    content: JSON.stringify({ format: 'PROMPTX source archive v1', projectName, files: files.map(file => file.path) }, null, 2)
+  }];
+  entries.forEach((file, index) => {
+    let archivePath = file.path;
+    const pathBytes = encoder.encode(archivePath);
+    let name = archivePath;
+    let prefix = '';
+    if (pathBytes.length > 100) {
+      const slash = archivePath.lastIndexOf('/');
+      if (slash > -1 && encoder.encode(archivePath.slice(0, slash)).length <= 155 && encoder.encode(archivePath.slice(slash + 1)).length <= 100) {
+        prefix = archivePath.slice(0, slash);
+        name = archivePath.slice(slash + 1);
+      } else {
+        const record = encoder.encode(paxRecord('path', archivePath));
+        const paxHeader = new Uint8Array(512);
+        write(paxHeader, 0, 100, 'PaxHeaders/' + String(index).padStart(4, '0'));
+        octal(paxHeader, 100, 8, 0o644); octal(paxHeader, 108, 8, 0); octal(paxHeader, 116, 8, 0);
+        octal(paxHeader, 124, 12, record.length); octal(paxHeader, 136, 12, Math.floor(Date.now() / 1000));
+        paxHeader.fill(32, 148, 156); paxHeader[156] = 120;
+        write(paxHeader, 257, 6, 'ustar\0'); write(paxHeader, 263, 2, '00');
+        const sum = paxHeader.reduce((total, byte) => total + byte, 0);
+        write(paxHeader, 148, 8, sum.toString(8).padStart(6, '0') + '\0 ');
+        chunks.push(paxHeader, record);
+        if (record.length % 512) chunks.push(new Uint8Array(512 - record.length % 512));
+        name = 'PaxFile-' + String(index).padStart(4, '0');
+      }
+    }
+    const data = encoder.encode(file.content);
+    const header = new Uint8Array(512);
+    write(header, 0, 100, name);
+    octal(header, 100, 8, 0o644); octal(header, 108, 8, 0); octal(header, 116, 8, 0);
+    octal(header, 124, 12, data.length); octal(header, 136, 12, Math.floor(Date.now() / 1000));
+    header.fill(32, 148, 156); header[156] = 48;
+    write(header, 257, 6, 'ustar\0'); write(header, 263, 2, '00');
+    if (prefix) write(header, 345, 155, prefix);
+    const checksum = header.reduce((total, byte) => total + byte, 0);
+    write(header, 148, 8, checksum.toString(8).padStart(6, '0') + '\0 ');
+    chunks.push(header, data);
+    if (data.length % 512) chunks.push(new Uint8Array(512 - data.length % 512));
+  });
+  chunks.push(new Uint8Array(1024));
+  const totalLength = chunks.reduce((total, chunk) => total + chunk.length, 0);
+  const archive = new Uint8Array(totalLength);
+  let offset = 0;
+  for (const chunk of chunks) { archive.set(chunk, offset); offset += chunk.length; }
+  return archive;
+}
+
 export default function App() {
   const [prompt, setPrompt] = useState('');
   const [kind, setKind] = useState<BuildType>('App');
@@ -36,6 +120,7 @@ export default function App() {
   const [building, setBuilding] = useState(false);
   const [buildResult, setBuildResult] = useState<BuildResult | null>(null);
   const name = useMemo(() => prompt.trim().split(/\s+/).slice(0, 4).join(' ') || 'New project', [prompt]);
+  const previewDocument = useMemo(() => createStaticPreview(generatedFiles), [generatedFiles]);
 
   async function createProject() {
     if (prompt.trim().length < 12) {
@@ -87,6 +172,23 @@ export default function App() {
     }
   }
 
+
+
+  function exportProject() {
+    if (!generatedFiles.length) return;
+    const archive = createTarArchive(generatedFiles, plan?.projectName || name);
+    const blob = new Blob([archive], { type: 'application/x-tar' });
+    const objectUrl = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    const safeName = (plan?.projectName || name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'promptx-project';
+    anchor.href = objectUrl;
+    anchor.download = safeName + '.tar';
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(objectUrl);
+    setNotice('Project source archive prepared for download.');
+  }
 
   async function buildProject() {
     if (!generatedFiles.length) return;
@@ -145,6 +247,15 @@ export default function App() {
           <div><div className="eyebrow"><span/> MILESTONE 3 · CODE GENERATION</div><h2>Turn this blueprint into source files.</h2><p>Generate a compact starter project. Files are shown for review and are not executed on the PROMPTX server.</p></div>
           <button className="primary" onClick={generateCode} disabled={generating}><Cpu size={15}/> {generating ? "Generating files..." : "Generate source code"} <ArrowUpRight size={15}/></button>
         </div>}
+
+        {generatedFiles.length > 0 && <div className="export-panel">
+          <div><div className="eyebrow"><span/> MILESTONE 6 · PROJECT EXPORT</div><h2>Take your source files with you.</h2><p>Download a TAR archive containing the generated files and a PROMPTX project manifest. Extract it locally to continue development.</p></div>
+          <button className="primary" onClick={exportProject}><ArrowUpRight size={15}/> Export project archive</button>
+        </div>}
+        {previewDocument && (kind === 'App' || kind === 'Website') && <div className="preview-panel">
+          <div className="preview-heading"><div><div className="eyebrow"><span/> MILESTONE 6 · SAFE WEB PREVIEW</div><h2>Browser preview</h2><p>Static HTML preview with scripts, network requests and embedded frames disabled.</p></div><span className="preview-state"><Check size={12}/> SANDBOXED</span></div>
+          <iframe className="live-preview" title="PROMPTX static project preview" sandbox="" referrerPolicy="no-referrer" srcDoc={previewDocument}/>
+        </div>}
         {generatedFiles.length > 0 && <div className="generated-panel">
           <div className="section-heading"><b>GENERATED PROJECT FILES</b><span>{generatedFiles.length} files · review before use</span></div>
           {generatedFiles.map((file,i)=><details className="generated-file" key={file.path} open={i===0}>
@@ -164,7 +275,7 @@ export default function App() {
         <div className="section-heading"><b>START WITH A TEMPLATE</b><span>Choose a direction</span></div>
         <div className="starter-grid">{starters.map(item => <button className="starter" key={item.title} onClick={() => setPrompt(item.prompt)}><div><item.icon size={18}/></div><span><b>{item.title}</b><small>{item.prompt}</small></span><ChevronRight size={16}/></button>)}</div>
         <div className="roadmap-strip"><div><Cpu size={18}/></div><span><b>From prompt to production</b><small>Plan → generate source → build in isolation → preview → test → export.</small></span><button onClick={() => setNotice('Roadmap: ' + roadmap.join(' → '))}>View roadmap <ArrowUpRight size={14}/></button></div>
-        <p className="disclaimer">PROMPTX generates reviewable source files and can run isolated Godot validation when a trusted runner is configured. A graphical live preview is not available yet.</p>
+        <p className="disclaimer">PROMPTX generates reviewable source files and can run isolated Godot validation when a trusted runner is configured. A sandboxed static web preview is available for generated HTML projects. Interactive runtime previews and native game previews are still in development.</p>
       </section> : <section className="content">
         <div className="eyebrow"><span/> YOUR WORKSPACE</div><h1>My <strong>projects.</strong></h1><p className="intro">Your product ideas, organized in one place.</p>
         {projects.length === 0 ? <div className="empty"><FolderKanban size={30}/><b>No projects yet</b><small>Create your first project plan to get started.</small><button className="primary" onClick={() => setTab('build')}><Plus size={15}/> New project</button></div> : <div className="project-grid">{projects.map(p => <article className="project" key={p.id}><div><span>{p.kind}</span><small>{p.status}</small></div><h3>{p.name}</h3><p>{p.prompt}</p></article>)}</div>}
