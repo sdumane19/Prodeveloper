@@ -300,3 +300,8 @@ The audit runs inside the preview iframe and sends only a bounded summary to the
 ### Milestone 17 — Automated browser end-to-end tests
 
 The CI pipeline now installs a real Chromium browser and runs Playwright tests against the live Vite workspace. The initial browser suite verifies the workspace shell and title, navigation between the build and projects views, the empty-project state, the account dialog, and the system-status page using a controlled mocked health response. These tests exercise real browser rendering and user interactions, but they do not test external AI-provider calls, GitHub OAuth, production credentials, database provisioning or native mobile/game exports. Expand the suite as new user journeys are added.
+
+
+### Milestone 18 — Cloud project deletion safety
+
+Deleting a project that has a cloud ID now requires an active PROMPTX account session and removes the server-side copy before removing the local copy. If the user is signed out, the app keeps the local project and opens the account flow; if the cloud delete fails, it preserves the local project and reports the error. A missing remote record is treated as already deleted. Browser end-to-end coverage verifies that the remote DELETE request succeeds before the project disappears from the workspace.
