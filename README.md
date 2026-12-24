@@ -224,3 +224,8 @@ PROMPTX_HEALTH_URL="https://your-domain.example/api/health" bash ops/check-produ
 Schedule backups daily and health checks every few minutes using the host's scheduler (cron or systemd timers). Copy encrypted backup files and their checksum files to separate off-host storage; a local backup directory alone does not protect against host or disk loss. Keep the age private identity separate from the server and backup destination. Restrict backup-directory permissions and test recovery regularly. These scripts are operator-run helpers; this repository does not configure a cloud backup destination, scheduler, alert service, or production host automatically.
 
 The restore verification intentionally restores into a temporary database and removes it after the test. It is a recovery test, not a command to overwrite production data.
+
+
+## System status dashboard
+
+The workspace includes a read-only **System status** view. It calls the existing `GET /api/health` endpoint on demand and displays API readiness, PostgreSQL account-storage configuration/connectivity, AI provider key presence, and the isolated Godot build-runner feature flag. It does not expose secret values, perform administrative actions, restart services, or provide CPU/memory/disk metrics. A successful health response confirms only the checks implemented by the API; it is not a substitute for host monitoring, uptime alerting, or production observability.
