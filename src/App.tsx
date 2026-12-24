@@ -224,7 +224,7 @@ export default function App() {
   }
 
   function openProject(project: Project) {
-    setActiveProjectId(project.id); setPrompt(project.prompt); setKind(project.kind); setPlan(project.plan); setGeneratedFiles(project.files || []); setBuildResult(null); setNotice('Project reopened from this device.'); setTab('build');
+    setActiveProjectId(project.id); setPrompt(project.prompt); setKind(project.kind); setPlan(project.plan); setEditorFilePath(''); setGeneratedFiles(project.files || []); setBuildResult(null); setNotice('Project reopened from this device.'); setTab('build');
   }
 
   function renameProject(project: Project) {
@@ -364,6 +364,7 @@ export default function App() {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.message || "Could not generate project files.");
+      setEditorFilePath('');
       setGeneratedFiles(data.files as GeneratedFile[]);
       setNotice("Source files generated. Review them before exporting or building.");
     } catch (error) {
