@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
-import { Activity, ArrowUpRight, Bot, Check, ChevronRight, Command, Cpu, Database, FolderKanban, Gamepad2, Globe2, History, Layers3, Pencil, Plus, RefreshCw, Rocket, Save, Server, ShieldCheck, Smartphone, Sparkles, Trash2, WandSparkles } from 'lucide-react';
+import { Activity, ArrowUpRight, Bot, Check, ChevronRight, Code2, Command, Cpu, Database, FileCode2, FolderKanban, Gamepad2, Globe2, History, Layers3, Pencil, Plus, RefreshCw, Rocket, Save, Server, ShieldCheck, Smartphone, Sparkles, Trash2, Undo2, WandSparkles } from 'lucide-react';
 
 type BuildType = 'App' | 'Website' | '2D Game' | '3D Game';
 type Plan = {
@@ -141,11 +141,52 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [plan, setPlan] = useState<Plan | null>(null);
   const [generatedFiles, setGeneratedFiles] = useState<GeneratedFile[]>([]);
+  const [editorFilePath, setEditorFilePath] = useState('');
+  const [editorDraft, setEditorDraft] = useState('');
+  const [editorSavedContent, setEditorSavedContent] = useState('');
+  const [editorUndoStack, setEditorUndoStack] = useState<string[]>([]);
   const [generating, setGenerating] = useState(false);
   const [building, setBuilding] = useState(false);
   const [buildResult, setBuildResult] = useState<BuildResult | null>(null);
   const name = useMemo(() => prompt.trim().split(/\s+/).slice(0, 4).join(' ') || 'New project', [prompt]);
   const previewDocument = useMemo(() => createInteractivePreview(generatedFiles), [generatedFiles]);
+  const selectedEditorFile = generatedFiles.find(file => file.path === editorFilePath) || generatedFiles[0] || null;
+  const editorDirty = !!selectedEditorFile && editorDraft !== editorSavedContent;
+
+  useEffect(() => {
+    if (!generatedFiles.length) {
+      setEditorFilePath(''); setEditorDraft(''); setEditorSavedContent(''); setEditorUndoStack([]);
+      return;
+    }
+    const selected = generatedFiles.find(file => file.path === editorFilePath) || generatedFiles[0];
+    if (selected.path !== editorFilePath) {
+      setEditorFilePath(selected.path); setEditorDraft(selected.content);
+      setEditorSavedContent(selected.content); setEditorUndoStack([]);
+    }
+  }, [generatedFiles, editorFilePath]);
+
+  function selectEditorFile(file: GeneratedFile) {
+    setEditorFilePath(file.path); setEditorDraft(file.content);
+    setEditorSavedContent(file.content); setEditorUndoStack([]);
+  }
+
+  function saveEditorFile() {
+    if (!selectedEditorFile || !editorDirty) return;
+    const updatedFiles = generatedFiles.map(file => file.path === selectedEditorFile.path ? { ...file, content: editorDraft } : file);
+    setGeneratedFiles(updatedFiles); setEditorSavedContent(editorDraft); setEditorUndoStack([]); setBuildResult(null);
+    if (activeProjectId && plan) {
+      const existing = projects.find(item => item.id === activeProjectId);
+      if (existing) storeProject({ ...existing, plan, kind, prompt: prompt.trim(), files: updatedFiles, status: 'Source edited' }, 'Edited ' + selectedEditorFile.path);
+    }
+    setNotice('Saved changes to ' + selectedEditorFile.path + '.');
+  }
+
+  function undoEditorChange() {
+    if (!editorUndoStack.length) return;
+    setEditorDraft(editorUndoStack[editorUndoStack.length - 1]);
+    setEditorUndoStack(stack => stack.slice(0, -1));
+  }
+
 
   useEffect(() => {
     try { localStorage.setItem('promptx.projects.v1', JSON.stringify(projects)); } catch { setNotice('Storage is full. Export a project archive before saving more files.'); }
@@ -433,11 +474,19 @@ export default function App() {
           {previewErrors.length > 0 && <div className="preview-errors"><b>PREVIEW CONSOLE</b>{previewErrors.map((error,index)=><article key={index}><strong>{error.message}</strong><small>{error.source || 'Generated preview'}{error.line ? ' · line ' + error.line : ''}</small></article>)}</div>}
         </div>}
         {generatedFiles.length > 0 && <div className="generated-panel">
-          <div className="section-heading"><b>GENERATED PROJECT FILES</b><span>{generatedFiles.length} files · review before use</span></div>
-          {generatedFiles.map((file,i)=><details className="generated-file" key={file.path} open={i===0}>
-            <summary><code>{file.path}</code><span>{file.language}</span></summary>
-            <p>{file.purpose}</p><pre><code>{file.content}</code></pre>
-          </details>)}
+          <div className="section-heading"><b>PROJECT SOURCE EDITOR</b><span>{generatedFiles.length} files · {editorDirty ? 'unsaved changes' : 'all changes saved'}</span></div>
+          <div className="source-editor">
+            <aside className="source-explorer">
+              <div className="source-explorer-title"><FolderKanban size={13}/> FILE EXPLORER</div>
+              {generatedFiles.map(file => <button key={file.path} className={selectedEditorFile?.path === file.path ? 'source-file active' : 'source-file'} onClick={() => selectEditorFile(file)}><FileCode2 size={13}/><span>{file.path}</span></button>)}
+            </aside>
+            <section className="source-workbench">
+              <div className="source-filebar"><span><Code2 size={13}/> {selectedEditorFile?.path || 'Select a file'}</span><span>{selectedEditorFile?.language}</span></div>
+              {selectedEditorFile && <div className="source-editor-meta">{selectedEditorFile.purpose}</div>}
+              <textarea className="source-code-input" aria-label="Edit source code" spellCheck={false} autoCapitalize="off" autoCorrect="off" value={editorDraft} onChange={event => { setEditorUndoStack(stack => [...stack, editorDraft].slice(-50)); setEditorDraft(event.target.value); }} />
+              <div className="source-editor-actions"><span>{editorDraft.split('\n').length} lines · {editorDraft.length} characters</span><div><button onClick={undoEditorChange} disabled={!editorUndoStack.length}><Undo2 size={13}/> Undo</button><button className="primary" onClick={saveEditorFile} disabled={!editorDirty}><Save size={13}/> Save changes</button></div></div>
+            </section>
+          </div>
         </div>}
         {generatedFiles.length > 0 && (kind === '2D Game' || kind === '3D Game') && <div className="build-runner-panel">
           <div><div className="eyebrow"><span/> MILESTONE 4 · ISOLATED BUILD RUNNER</div><h2>Run automated project QA.</h2><p>Checks project configuration, the main scene and scene resources, then runs Godot headless validation in the isolated runner.</p></div>
