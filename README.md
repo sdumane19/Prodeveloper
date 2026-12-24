@@ -67,6 +67,10 @@ Generated project files can be exported from the browser as a `.tar` source arch
 ## Safety and execution boundary
 The planning and generation services treat user briefs and generated files as untrusted. Generated project code is never executed inside the API process. The opt-in Godot runner checks projects in a separate resource-limited Docker container with networking disabled and a temporary workspace. This is an initial development safeguard, not a guarantee against every container escape; public production workloads need a dedicated isolated worker host and further hardening.
 
+## Native app build preparation (Milestone 27)
+
+Capacitor Android/iOS setup now includes platform-specific preflight scripts and mobile build/open commands. The preflight requires a generated native project, a production web build, manifest/icon assets, and a real HTTPS `VITE_API_BASE_URL` so packaged apps do not silently call their own WebView origin. Mobile layouts account for device safe areas and touch input. See [docs/CAPACITOR_SETUP.md](docs/CAPACITOR_SETUP.md). Native folders, signed binaries and device verification are still outstanding and require Android Studio/SDK or macOS/Xcode.
+
 ## Roadmap
 1. Workspace and project planning API
 2. Persistent accounts and project storage
