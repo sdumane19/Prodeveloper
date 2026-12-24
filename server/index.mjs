@@ -249,15 +249,17 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'GET' && url.pathname === '/api/health') {
     return send(res, 200, { ok: true, service: 'promptx-planning-api', aiConfigured: Boolean(API_KEY), buildRunnerEnabled: process.env.PROMPTX_BUILD_ENABLED === 'true', accountStorageConfigured: isAuthConfigured() });
   }
-  try {
-    const accountResponse = await handleAccountRoutes(req, res, url);
-    if (accountResponse !== null) return accountResponse;
-  } catch (error) {
+  if (url.pathname.startsWith('/api/auth/') || url.pathname === '/api/projects' || url.pathname.startsWith('/api/projects/')) {
+    try {
+      await handleAccountRoutes(req, res, url);
+    } catch (error) {
     if (error.message === 'REQUEST_TOO_LARGE') return send(res, 413, { error: 'REQUEST_TOO_LARGE', message: 'Request is too large.' });
     if (error instanceof SyntaxError) return send(res, 400, { error: 'INVALID_JSON', message: 'Request body must be valid JSON.' });
     const accountMessages = { INVALID_EMAIL: 'Enter a valid email address.', WEAK_PASSWORD: 'Use a password with at least 12 characters.', ACCOUNT_EXISTS: 'An account with this email already exists.', ACCOUNT_STORAGE_NOT_CONFIGURED: 'Cloud accounts are not configured yet.', INVALID_PROJECT: 'The project payload is invalid or too large.', PROJECT_NOT_FOUND: 'That cloud project could not be found.' };
     console.error('PROMPTX account request failed:', error.message);
-    return send(res, error.status || 500, { error: error.message || 'ACCOUNT_REQUEST_FAILED', message: accountMessages[error.message] || 'The account request could not be completed.' });
+      return send(res, error.status || 500, { error: error.message || 'ACCOUNT_REQUEST_FAILED', message: accountMessages[error.message] || 'The account request could not be completed.' });
+    }
+    return;
   }
   if (req.method !== 'POST' || !['/api/plan', '/api/generate', '/api/build'].includes(url.pathname)) {
     return send(res, 404, { error: 'NOT_FOUND', message: 'Route not found.' });
