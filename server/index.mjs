@@ -321,6 +321,55 @@ async function handleAccountRoutes(req, res, url) {
       if (!response.ok) return send(res, response.status === 422 ? 409 : 502, { error: 'GITHUB_REPOSITORY_CREATE_FAILED', message: response.status === 422 ? 'That repository name is already used or unavailable.' : 'GitHub could not create the repository.' });
       return send(res, 201, { repository: { id: data.id, name: data.name, fullName: data.full_name, url: data.html_url, private: data.private, defaultBranch: data.default_branch } });
     }
+    if (path === '/api/integrations/github/repositories/publish' && method === 'POST') {
+      const body = await readJson(req);
+      const fullName = typeof body.fullName === 'string' ? body.fullName.trim() : '';
+      const projectName = typeof body.projectName === 'string' ? body.projectName.trim().slice(0, 100) : 'PROMPTX project';
+      const files = body.files;
+      if (!/^[A-Za-z0-9_.-]{1,39}\\/[A-Za-z0-9_.-]{1,100}$/.test(fullName) || !Array.isArray(files) || files.length < 2 || files.length > 8) {
+        return send(res, 400, { error: 'INVALID_PUBLISH_REQUEST', message: 'Choose a repository and provide 2–8 project files.' });
+      }
+      let total = 0;
+      const seen = new Set();
+      for (const file of files) {
+        if (!file || typeof file.path !== 'string' || typeof file.content !== 'string' || typeof file.language !== 'string' || typeof file.purpose !== 'string') return send(res, 400, { error: 'INVALID_PROJECT_FILES', message: 'Project files are incomplete.' });
+        const filePath = file.path;
+        if (filePath.length > 140 || filePath.startsWith('/') || filePath.includes('\\\\') || filePath.split('/').some(part => !part || part === '.' || part === '..' || part.startsWith('.')) || !/^[a-zA-Z0-9_./-]+$/.test(filePath) || /(^|\\/)(node_modules|\\.git|\\.env)(\\/|$)/i.test(filePath) || /(^|\\/)(secrets?|credentials?)(\\/|$)/i.test(filePath) || seen.has(filePath) || file.content.length > 16000) {
+          return send(res, 400, { error: 'UNSAFE_PROJECT_FILE', message: 'A project file has an unsafe path, duplicate name or exceeds the size limit.' });
+        }
+        seen.add(filePath); total += file.content.length;
+      }
+      if (total > 60000) return send(res, 413, { error: 'PROJECT_TOO_LARGE', message: 'Project source must be 60 KB or smaller.' });
+      const accessToken = await getGitHubToken(user.id);
+      const connection = await getGitHubConnection(user.id);
+      if (!accessToken || !connection) return send(res, 409, { error: 'GITHUB_NOT_CONNECTED', message: 'Connect GitHub first.' });
+      const [owner, repository] = fullName.split('/');
+      if (owner.toLowerCase() !== connection.login.toLowerCase()) return send(res, 403, { error: 'REPOSITORY_OWNER_MISMATCH', message: 'You can publish only to repositories owned by your connected GitHub account.' });
+      const headers = { authorization: 'Bearer ' + accessToken, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', 'user-agent': 'PROMPTX-AI' };
+      const repoResponse = await fetch('https://api.github.com/repos/' + encodeURIComponent(owner) + '/' + encodeURIComponent(repository), { headers });
+      if (!repoResponse.ok) return send(res, repoResponse.status === 404 ? 404 : 502, { error: 'GITHUB_REPOSITORY_UNAVAILABLE', message: 'The selected GitHub repository could not be accessed.' });
+      const repoData = await repoResponse.json();
+      if (repoData.private || repoData.archived || repoData.disabled || repoData.owner?.login?.toLowerCase() !== connection.login.toLowerCase()) return send(res, 403, { error: 'REPOSITORY_NOT_WRITABLE', message: 'Choose an active public repository owned by your connected account.' });
+      const branch = repoData.default_branch;
+      if (!branch) return send(res, 409, { error: 'DEFAULT_BRANCH_MISSING', message: 'The repository has no default branch yet.' });
+      let published = 0;
+      for (const file of files) {
+        const encodedPath = file.path.split('/').map(encodeURIComponent).join('/');
+        const endpoint = 'https://api.github.com/repos/' + encodeURIComponent(owner) + '/' + encodeURIComponent(repository) + '/contents/' + encodedPath;
+        const existing = await fetch(endpoint + '?ref=' + encodeURIComponent(branch), { headers });
+        let sha;
+        if (existing.ok) sha = (await existing.json()).sha;
+        else if (existing.status !== 404) return send(res, 502, { error: 'GITHUB_FILE_LOOKUP_FAILED', message: 'GitHub could not check an existing project file.' , published });
+        const writeResponse = await fetch(endpoint, { method: 'PUT', headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify({ message: 'PROMPTX: publish ' + file.path + ' for ' + projectName, content: Buffer.from(file.content, 'utf8').toString('base64'), branch, ...(sha ? { sha } : {}) }) });
+        if (!writeResponse.ok) {
+          const detail = await writeResponse.json().catch(() => ({}));
+          console.error('PROMPTX GitHub publish failed:', writeResponse.status, detail.message || '');
+          return send(res, 502, { error: 'GITHUB_PUBLISH_FAILED', message: 'GitHub could not publish all files. Some earlier files may already have been committed.', published });
+        }
+        published++;
+      }
+      return send(res, 200, { published, repository: fullName, branch, url: repoData.html_url + '/tree/' + encodeURIComponent(branch) });
+    }
     return send(res, 404, { error: 'NOT_FOUND', message: 'GitHub integration route not found.' });
   }
   if (path === '/api/projects' && method === 'GET') {
@@ -454,7 +503,7 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-initializeAuthStore().then(() => {
+initializeAuthStore().then(() => initializeGitHubStore()).then(() => {
   server.listen(PORT, () => console.log(`PROMPTX planning API listening on http://localhost:${PORT}`));
 }).catch(error => {
   console.error('PROMPTX account database initialization failed:', error.message);
