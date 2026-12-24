@@ -12,7 +12,8 @@ type Plan = {
   milestones: { title: string; tasks: string[] }[];
   risks?: string[];
 };
-type ProjectVersion = { id: number; savedAt: number; label: string; plan: Plan; files: GeneratedFile[] };\ntype Project = { id: number; name: string; kind: BuildType; prompt: string; status: string; plan: Plan; files: GeneratedFile[]; updatedAt: number; versions: ProjectVersion[] };
+type ProjectVersion = { id: number; savedAt: number; label: string; plan: Plan; files: GeneratedFile[] };
+type Project = { id: number; name: string; kind: BuildType; prompt: string; status: string; plan: Plan; files: GeneratedFile[]; updatedAt: number; versions: ProjectVersion[] };
 type GeneratedFile = { path: string; language: string; purpose: string; content: string };
 type BuildResult = { status: 'passed' | 'failed'; engine: string; exitCode: number; durationMs: number; checks: { name: string; status: 'passed' | 'failed' | 'skipped'; details: string }[]; output: string };
 
@@ -110,7 +111,9 @@ function createTarArchive(files: GeneratedFile[], projectName: string) {
 export default function App() {
   const [prompt, setPrompt] = useState('');
   const [kind, setKind] = useState<BuildType>('App');
-  const [projects, setProjects] = useState<Project[]>(() => {\n    try { const saved = localStorage.getItem('promptx.projects.v1'); return saved ? JSON.parse(saved) as Project[] : []; } catch { return []; }\n  });\n  const [activeProjectId, setActiveProjectId] = useState<number | null>(null);
+  const [projects, setProjects] = useState<Project[]>(() => {
+    try { const saved = localStorage.getItem('promptx.projects.v1'); return saved ? JSON.parse(saved) as Project[] : []; } catch { return []; }
+  });\n  const [activeProjectId, setActiveProjectId] = useState<number | null>(null);
   const [tab, setTab] = useState<'build' | 'projects'>('build');
   const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(false);
@@ -120,7 +123,13 @@ export default function App() {
   const [building, setBuilding] = useState(false);
   const [buildResult, setBuildResult] = useState<BuildResult | null>(null);
   const name = useMemo(() => prompt.trim().split(/\s+/).slice(0, 4).join(' ') || 'New project', [prompt]);
-  const previewDocument = useMemo(() => createStaticPreview(generatedFiles), [generatedFiles]);\n\n  useEffect(() => {\n    try { localStorage.setItem('promptx.projects.v1', JSON.stringify(projects)); } catch { setNotice('Storage is full. Export a project archive before saving more files.'); }\n  }, [projects]);\n\n  function storeProject(project: Project, label: string, addVersion = true) {\n    setProjects(current => {\n      const existing = current.find(item => item.id === project.id);\n      const version: ProjectVersion = { id: Date.now(), savedAt: Date.now(), label, plan: project.plan, files: project.files };\n      const versions = addVersion ? [...(existing?.versions || project.versions || []), version].slice(-12) : (existing?.versions || project.versions || []);\n      const saved = { ...project, updatedAt: Date.now(), versions };\n      return [saved, ...current.filter(item => item.id !== project.id)];\n    });\n  }\n\n  function saveCurrentProject() {\n    if (!activeProjectId || !plan) return;\n    const existing = projects.find(item => item.id === activeProjectId);\n    if (!existing) return;\n    storeProject({ ...existing, name: plan.projectName || existing.name, kind, prompt: prompt.trim(), status: generatedFiles.length ? 'Source generated' : 'Plan ready', plan, files: generatedFiles }, 'Manual save');\n    setNotice('Project saved on this device.');\n  }\n\n  function openProject(project: Project) {\n    setActiveProjectId(project.id); setPrompt(project.prompt); setKind(project.kind); setPlan(project.plan); setGeneratedFiles(project.files || []); setBuildResult(null); setNotice('Project reopened from this device.'); setTab('build');\n  }\n\n  function renameProject(project: Project) {\n    const nextName = window.prompt('Rename project', project.name);\n    if (!nextName?.trim()) return;\n    storeProject({ ...project, name: nextName.trim() }, 'Project renamed', false);\n  }\n\n  function deleteProject(project: Project) {\n    if (!window.confirm('Delete ' + project.name + ' from this device? This cannot be undone.')) return;\n    setProjects(current => current.filter(item => item.id !== project.id));\n    if (activeProjectId === project.id) { setActiveProjectId(null); setPlan(null); setGeneratedFiles([]); }\n  }\n\n  function restoreVersion(project: Project, version: ProjectVersion) {\n    const restored = { ...project, plan: version.plan, files: version.files, status: version.files.length ? 'Source generated' : 'Plan ready' };\n    storeProject(restored, 'Restored: ' + version.label);\n    openProject({ ...restored, versions: project.versions });\n    setNotice('Version restored. A new snapshot was saved.');\n  }
+  const previewDocument = useMemo(() => createStaticPreview(generatedFiles), [generatedFiles]);
+
+  useEffect(() => {
+    try { localStorage.setItem('promptx.projects.v1', JSON.stringify(projects)); } catch { setNotice('Storage is full. Export a project archive before saving more files.'); }
+  }, [projects]);
+
+  function storeProject(project: Project, label: string, addVersion = true) {\n    setProjects(current => {\n      const existing = current.find(item => item.id === project.id);\n      const version: ProjectVersion = { id: Date.now(), savedAt: Date.now(), label, plan: project.plan, files: project.files };\n      const versions = addVersion ? [...(existing?.versions || project.versions || []), version].slice(-12) : (existing?.versions || project.versions || []);\n      const saved = { ...project, updatedAt: Date.now(), versions };\n      return [saved, ...current.filter(item => item.id !== project.id)];\n    });\n  }\n\n  function saveCurrentProject() {\n    if (!activeProjectId || !plan) return;\n    const existing = projects.find(item => item.id === activeProjectId);\n    if (!existing) return;\n    storeProject({ ...existing, name: plan.projectName || existing.name, kind, prompt: prompt.trim(), status: generatedFiles.length ? 'Source generated' : 'Plan ready', plan, files: generatedFiles }, 'Manual save');\n    setNotice('Project saved on this device.');\n  }\n\n  function openProject(project: Project) {\n    setActiveProjectId(project.id); setPrompt(project.prompt); setKind(project.kind); setPlan(project.plan); setGeneratedFiles(project.files || []); setBuildResult(null); setNotice('Project reopened from this device.'); setTab('build');\n  }\n\n  function renameProject(project: Project) {\n    const nextName = window.prompt('Rename project', project.name);\n    if (!nextName?.trim()) return;\n    storeProject({ ...project, name: nextName.trim() }, 'Project renamed', false);\n  }\n\n  function deleteProject(project: Project) {\n    if (!window.confirm('Delete ' + project.name + ' from this device? This cannot be undone.')) return;\n    setProjects(current => current.filter(item => item.id !== project.id));\n    if (activeProjectId === project.id) { setActiveProjectId(null); setPlan(null); setGeneratedFiles([]); }\n  }\n\n  function restoreVersion(project: Project, version: ProjectVersion) {\n    const restored = { ...project, plan: version.plan, files: version.files, status: version.files.length ? 'Source generated' : 'Plan ready' };\n    storeProject(restored, 'Restored: ' + version.label);\n    openProject({ ...restored, versions: project.versions });\n    setNotice('Version restored. A new snapshot was saved.');\n  }
 
   async function createProject() {
     if (prompt.trim().length < 12) {
@@ -226,7 +235,7 @@ export default function App() {
     <main className="main">
       <header className="topbar"><div><span>Workspace</span><i>/</i><b>{tab === 'build' ? 'New build' : 'My projects'}</b></div><div className="system"><span className="online-dot"/> Planning API ready <div className="avatar">PX</div></div></header>
       {tab === 'build' ? <section className="content">
-        {plan && <div className="save-project-bar"><span><Save size={14}/> {activeProjectId ? 'Project workspace' : 'Unsaved workspace'} · auto-saved locally</span><button onClick={saveCurrentProject} disabled={!activeProjectId}><Save size={14}/> Save snapshot</button></div>
+        {plan && <div className="save-project-bar"><span><Save size={14}/> {activeProjectId ? 'Project workspace' : 'Unsaved workspace'} · auto-saved locally</span><button onClick={saveCurrentProject} disabled={!activeProjectId}><Save size={14}/> Save snapshot</button></div>}
         <div className="eyebrow"><span/> AI DEVELOPMENT WORKSPACE <em>PLANNING ENGINE</em></div>
         <h1>Turn your ideas<br/><strong>into real products.</strong></h1>
         <p className="intro">Describe your idea. PROMPTX will turn it into a structured product plan with features, architecture and development milestones.</p>
