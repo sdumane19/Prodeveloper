@@ -34,7 +34,7 @@ async function waitForHealth(baseUrl, child, timeoutMs = 12_000) {
 test('production-like HTTP smoke checks cover health, request validation and disabled builds', async t => {
   const port = await reservePort();
   const baseUrl = `http://127.0.0.1:${port}`;
-  const env = { ...process.env, API_PORT: String(port), NODE_ENV: 'test', PROMPTX_BUILD_ENABLED: 'false' };
+  const env = { ...process.env, API_PORT: String(port), NODE_ENV: 'test', PROMPTX_BUILD_ENABLED: 'false', PROMPTX_ALLOWED_ORIGINS: 'https://mobile.promptx.test' };
   for (const key of ['DATABASE_URL', 'AI_API_KEY', 'GITHUB_CLIENT_ID', 'GITHUB_CLIENT_SECRET', 'GITHUB_OAUTH_REDIRECT_URI', 'GITHUB_TOKEN_ENCRYPTION_KEY']) {
     delete env[key];
   }
@@ -97,6 +97,25 @@ test('production-like HTTP smoke checks cover health, request validation and dis
   });
   assert.equal(disabledBuild.status, 503);
   assert.equal((await disabledBuild.json()).error, 'BUILD_RUNNER_DISABLED');
+
+  const mobilePreflight = await fetch(`${baseUrl}/api/mobile/auth/login`, {
+    method: 'OPTIONS',
+    headers: {
+      origin: 'https://mobile.promptx.test',
+      'access-control-request-method': 'POST',
+      'access-control-request-headers': 'authorization,content-type'
+    }
+  });
+  assert.equal(mobilePreflight.status, 204);
+  assert.equal(mobilePreflight.headers.get('access-control-allow-origin'), 'https://mobile.promptx.test');
+  assert.match(mobilePreflight.headers.get('access-control-allow-headers') || '', /Authorization/);
+
+  const rejectedPreflight = await fetch(`${baseUrl}/api/mobile/auth/login`, {
+    method: 'OPTIONS',
+    headers: { origin: 'https://unlisted.example', 'access-control-request-method': 'POST' }
+  });
+  assert.equal(rejectedPreflight.status, 403);
+  assert.equal((await rejectedPreflight.json()).error, 'ORIGIN_REJECTED');
 
   const missingRoute = await fetch(`${baseUrl}/api/not-a-real-route`);
   assert.equal(missingRoute.status, 404);
