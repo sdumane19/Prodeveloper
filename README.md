@@ -10,7 +10,8 @@ PROMPTX AI is a cross-platform AI app, website and game development workspace. T
 - AI project planning endpoint (server-side provider key)
 - Structured plans with features, architecture, milestones and risks
 - AI source generation with reviewable project files
-- Opt-in isolated Godot 4 validation runner using Docker
+- Automated Godot project QA: project configuration, main scene and scene-resource checks
+- Opt-in isolated Godot 4 headless import/parse validation using Docker
 - Basic request validation, body-size limits, rate limiting and provider timeouts
 - Vite development proxy to the API
 
@@ -43,12 +44,15 @@ npm run start
 - `GET /api/health` — reports service status and whether an AI key is configured.
 - `POST /api/plan` — accepts JSON: `{ "kind": "3D Game", "prompt": "..." }`; returns a structured project plan.
 - `POST /api/generate` — returns reviewable project source files from a brief and approved plan.
-- `POST /api/build` — validates generated Godot 2D/3D game files in an isolated Docker container.
+- `POST /api/build` — runs static project checks and, when those pass, Godot headless import/parse validation in an isolated Docker container.
 
 ## Isolated Godot build runner
 The build runner is opt-in. Install Docker on the machine running the API and configure `PROMPTX_GODOT_RUNNER_IMAGE` to a trusted image that contains the Godot 4 executable (`godot`). The image is not downloaded automatically. Then set `PROMPTX_BUILD_ENABLED=true` only after reviewing and hardening the host's Docker setup.
 
 The runner currently supports Godot 2D/3D projects only. Each check uses a temporary folder and a separate container with networking disabled, a read-only container filesystem, CPU/memory/process limits, dropped Linux capabilities, and a 90-second timeout. The temporary project is deleted after the check. This is a development baseline, not a guarantee against every container escape; use a dedicated isolated worker host for public production workloads. Never mount the Docker socket into generated project containers.
+
+## Automated QA and preview status
+The QA report checks that `project.godot` exists, the configured `res://` main scene is included, scene resource references resolve, and at least one `.tscn` scene is present. If these checks pass and the trusted Docker runner is configured, Godot 4 runs headless editor import/parse validation. The API returns named checks, statuses, details, elapsed time and bounded engine output. This is not a graphical live preview and does not certify gameplay behavior. A graphical preview/export pipeline remains a later milestone.
 
 ## Architecture
 - `src/` — React workspace
@@ -64,7 +68,8 @@ The planning and generation services treat user briefs and generated files as un
 2. Persistent accounts and project storage
 3. Code generation with reviewable files
 4. Isolated Godot validation runner (initial implementation)
-5. Additional build environments, live preview and automated QA/repair
+5. Automated Godot project QA (initial implementation)
+6. Safe live preview/export pipeline and QA repair
 6. GitHub sync, export and publishing
 
 PROMPTX AI is a developing product foundation. It does not yet generate full applications or commercial-scale games automatically.
