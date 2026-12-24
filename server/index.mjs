@@ -201,6 +201,7 @@ async function handleAccountRoutes(req, res, url) {
   if (method !== 'GET' && !['POST', 'PUT', 'DELETE'].includes(method)) {
     return send(res, 405, { error: 'METHOD_NOT_ALLOWED', message: 'Method not allowed.' });
   }
+  if (['POST', 'PUT'].includes(method) && !(req.headers['content-type'] || '').includes('application/json')) return send(res, 415, { error: 'JSON_REQUIRED', message: 'Send a JSON request.' });
   const token = readSessionCookie(req);
   if (path === '/api/auth/register' && method === 'POST') {
     const body = await readJson(req);
@@ -249,6 +250,7 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'GET' && url.pathname === '/api/health') {
     return send(res, 200, { ok: true, service: 'promptx-planning-api', aiConfigured: Boolean(API_KEY), buildRunnerEnabled: process.env.PROMPTX_BUILD_ENABLED === 'true', accountStorageConfigured: isAuthConfigured() });
   }
+  if (rateLimited(req)) return send(res, 429, { error: 'RATE_LIMITED', message: 'Too many requests. Please wait a minute and try again.' });
   if (url.pathname.startsWith('/api/auth/') || url.pathname === '/api/projects' || url.pathname.startsWith('/api/projects/')) {
     try {
       await handleAccountRoutes(req, res, url);
