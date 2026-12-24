@@ -4,6 +4,9 @@ import { randomUUID } from 'node:crypto';
 import {
   closeAuthStore,
   createSession,
+  createMobileSession,
+  findMobileSession,
+  deleteMobileSession,
   deleteSession,
   deleteUserProject,
   findSession,
@@ -21,6 +24,7 @@ test('PostgreSQL account, session and project ownership integration', {
   const email = `ci-${randomUUID()}@example.com`;
   const password = 'CI-only-Password-123!';
   let sessionToken = '';
+  let mobileToken = '';
   let projectId = '';
 
   try {
@@ -35,6 +39,14 @@ test('PostgreSQL account, session and project ownership integration', {
     const session = await createSession(user.id);
     sessionToken = session.token;
     assert.equal((await findSession(sessionToken)).id, user.id);
+
+    const mobileSession = await createMobileSession(user.id);
+    mobileToken = mobileSession.token;
+    assert.equal((await findMobileSession(mobileToken)).id, user.id);
+    assert.equal(await findMobileSession('invalid-token'), null);
+    await deleteMobileSession(mobileToken);
+    mobileToken = '';
+    assert.equal(await findMobileSession(mobileSession.token), null);
 
     const saved = await saveUserProject(user.id, {
       name: 'CI integration project',
@@ -63,6 +75,7 @@ test('PostgreSQL account, session and project ownership integration', {
       await deleteUserProject((await loginAccount(email, password))?.id, projectId).catch(() => {});
     }
     if (sessionToken) await deleteSession(sessionToken).catch(() => {});
+    if (mobileToken) await deleteMobileSession(mobileToken).catch(() => {});
     await closeAuthStore();
   }
 });
