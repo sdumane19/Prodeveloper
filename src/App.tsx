@@ -113,7 +113,8 @@ export default function App() {
   const [kind, setKind] = useState<BuildType>('App');
   const [projects, setProjects] = useState<Project[]>(() => {
     try { const saved = localStorage.getItem('promptx.projects.v1'); return saved ? JSON.parse(saved) as Project[] : []; } catch { return []; }
-  });\n  const [activeProjectId, setActiveProjectId] = useState<number | null>(null);
+  });
+  const [activeProjectId, setActiveProjectId] = useState<number | null>(null);
   const [tab, setTab] = useState<'build' | 'projects'>('build');
   const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(false);
@@ -129,7 +130,46 @@ export default function App() {
     try { localStorage.setItem('promptx.projects.v1', JSON.stringify(projects)); } catch { setNotice('Storage is full. Export a project archive before saving more files.'); }
   }, [projects]);
 
-  function storeProject(project: Project, label: string, addVersion = true) {\n    setProjects(current => {\n      const existing = current.find(item => item.id === project.id);\n      const version: ProjectVersion = { id: Date.now(), savedAt: Date.now(), label, plan: project.plan, files: project.files };\n      const versions = addVersion ? [...(existing?.versions || project.versions || []), version].slice(-12) : (existing?.versions || project.versions || []);\n      const saved = { ...project, updatedAt: Date.now(), versions };\n      return [saved, ...current.filter(item => item.id !== project.id)];\n    });\n  }\n\n  function saveCurrentProject() {\n    if (!activeProjectId || !plan) return;\n    const existing = projects.find(item => item.id === activeProjectId);\n    if (!existing) return;\n    storeProject({ ...existing, name: plan.projectName || existing.name, kind, prompt: prompt.trim(), status: generatedFiles.length ? 'Source generated' : 'Plan ready', plan, files: generatedFiles }, 'Manual save');\n    setNotice('Project saved on this device.');\n  }\n\n  function openProject(project: Project) {\n    setActiveProjectId(project.id); setPrompt(project.prompt); setKind(project.kind); setPlan(project.plan); setGeneratedFiles(project.files || []); setBuildResult(null); setNotice('Project reopened from this device.'); setTab('build');\n  }\n\n  function renameProject(project: Project) {\n    const nextName = window.prompt('Rename project', project.name);\n    if (!nextName?.trim()) return;\n    storeProject({ ...project, name: nextName.trim() }, 'Project renamed', false);\n  }\n\n  function deleteProject(project: Project) {\n    if (!window.confirm('Delete ' + project.name + ' from this device? This cannot be undone.')) return;\n    setProjects(current => current.filter(item => item.id !== project.id));\n    if (activeProjectId === project.id) { setActiveProjectId(null); setPlan(null); setGeneratedFiles([]); }\n  }\n\n  function restoreVersion(project: Project, version: ProjectVersion) {\n    const restored = { ...project, plan: version.plan, files: version.files, status: version.files.length ? 'Source generated' : 'Plan ready' };\n    storeProject(restored, 'Restored: ' + version.label);\n    openProject({ ...restored, versions: project.versions });\n    setNotice('Version restored. A new snapshot was saved.');\n  }
+  function storeProject(project: Project, label: string, addVersion = true) {
+    setProjects(current => {
+      const existing = current.find(item => item.id === project.id);
+      const version: ProjectVersion = { id: Date.now(), savedAt: Date.now(), label, plan: project.plan, files: project.files };
+      const versions = addVersion ? [...(existing?.versions || project.versions || []), version].slice(-12) : (existing?.versions || project.versions || []);
+      const saved = { ...project, updatedAt: Date.now(), versions };
+      return [saved, ...current.filter(item => item.id !== project.id)];
+    });
+  }
+
+  function saveCurrentProject() {
+    if (!activeProjectId || !plan) return;
+    const existing = projects.find(item => item.id === activeProjectId);
+    if (!existing) return;
+    storeProject({ ...existing, name: plan.projectName || existing.name, kind, prompt: prompt.trim(), status: generatedFiles.length ? 'Source generated' : 'Plan ready', plan, files: generatedFiles }, 'Manual save');
+    setNotice('Project saved on this device.');
+  }
+
+  function openProject(project: Project) {
+    setActiveProjectId(project.id); setPrompt(project.prompt); setKind(project.kind); setPlan(project.plan); setGeneratedFiles(project.files || []); setBuildResult(null); setNotice('Project reopened from this device.'); setTab('build');
+  }
+
+  function renameProject(project: Project) {
+    const nextName = window.prompt('Rename project', project.name);
+    if (!nextName?.trim()) return;
+    storeProject({ ...project, name: nextName.trim() }, 'Project renamed', false);
+  }
+
+  function deleteProject(project: Project) {
+    if (!window.confirm('Delete ' + project.name + ' from this device? This cannot be undone.')) return;
+    setProjects(current => current.filter(item => item.id !== project.id));
+    if (activeProjectId === project.id) { setActiveProjectId(null); setPlan(null); setGeneratedFiles([]); }
+  }
+
+  function restoreVersion(project: Project, version: ProjectVersion) {
+    const restored = { ...project, plan: version.plan, files: version.files, status: version.files.length ? 'Source generated' : 'Plan ready' };
+    storeProject(restored, 'Restored: ' + version.label);
+    openProject({ ...restored, versions: project.versions });
+    setNotice('Version restored. A new snapshot was saved.');
+  }
 
   function exportProjectBackup(project: Project) {
     const backup = { format: 'PROMPTX_PROJECT_BACKUP_V1', exportedAt: Date.now(), project };
