@@ -22,7 +22,8 @@
     "mobile:prepare:android": "npm run build && npm run mobile:check:android && cap sync android",
     "mobile:prepare:ios": "npm run build && npm run mobile:check:ios && cap sync ios",
     "mobile:android": "npm run mobile:prepare:android && cap open android",
-    "mobile:ios": "npm run mobile:prepare:ios && cap open ios"
+    "mobile:ios": "npm run mobile:prepare:ios && cap open ios",
+    "test:mobile-preflight": "node --test tests/mobile-preflight.test.mjs"
   },
   "dependencies": {
     "@vitejs/plugin-react": "^6.0.0",
