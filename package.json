@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "dev:api": "node server/index.mjs",
     "dev:web": "vite",
-    "start": "node server/index.mjs"
+    "start": "node server/index.mjs",
+    "test": "node --test server/*.test.mjs"
   },
   "dependencies": {
     "@vitejs/plugin-react": "^6.0.0",
