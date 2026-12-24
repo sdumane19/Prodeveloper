@@ -251,7 +251,8 @@ async function handleAccountRoutes(req, res, url) {
   const method = req.method;
   const authPath = path.startsWith('/api/auth/');
   const projectPath = path === '/api/projects' || path.startsWith('/api/projects/');
-  if (!authPath && !projectPath) return null;
+  const githubPath = path.startsWith('/api/integrations/github/');
+  if (!authPath && !projectPath && !githubPath) return null;
   if (!isAuthConfigured()) return send(res, 503, { error: 'ACCOUNT_STORAGE_NOT_CONFIGURED', message: 'Cloud accounts are not configured yet. Set DATABASE_URL on the server.' });
   if (['POST', 'PUT', 'DELETE'].includes(method) && !isSameOriginRequest(req)) {
     return send(res, 403, { error: 'ORIGIN_REJECTED', message: 'Request origin could not be verified.' });
@@ -260,6 +261,8 @@ async function handleAccountRoutes(req, res, url) {
     return send(res, 405, { error: 'METHOD_NOT_ALLOWED', message: 'Method not allowed.' });
   }
   if (['POST', 'PUT'].includes(method) && !(req.headers['content-type'] || '').includes('application/json')) return send(res, 415, { error: 'JSON_REQUIRED', message: 'Send a JSON request.' });
+  if (githubPath && method === 'POST' && !isSameOriginRequest(req)) return send(res, 403, { error: 'ORIGIN_REJECTED', message: 'Request origin could not be verified.' });
+  if (githubPath && !githubOAuthConfigured()) return send(res, 503, { error: 'GITHUB_OAUTH_NOT_CONFIGURED', message: 'GitHub integration is not configured by the server operator yet.' });
   const token = readSessionCookie(req);
   if (path === '/api/auth/register' && method === 'POST') {
     const body = await readJson(req);
@@ -284,6 +287,42 @@ async function handleAccountRoutes(req, res, url) {
   }
   const user = await findSession(token);
   if (!user) return send(res, 401, { error: 'AUTH_REQUIRED', message: 'Sign in to access cloud projects.' });
+  if (githubPath) {
+    if (path === '/api/integrations/github/connect' && method === 'POST') {
+      const state = await createGitHubState(user.id);
+      const authorize = new URL('https://github.com/login/oauth/authorize');
+      authorize.searchParams.set('client_id', process.env.GITHUB_CLIENT_ID);
+      authorize.searchParams.set('redirect_uri', process.env.GITHUB_OAUTH_REDIRECT_URI);
+      authorize.searchParams.set('scope', 'public_repo');
+      authorize.searchParams.set('state', state);
+      return send(res, 200, { authorizationUrl: authorize.toString() });
+    }
+    if (path === '/api/integrations/github/status' && method === 'GET') return send(res, 200, { connection: await getGitHubConnection(user.id) });
+    if (path === '/api/integrations/github/disconnect' && method === 'POST') {
+      await deleteGitHubConnection(user.id);
+      return send(res, 200, { disconnected: true });
+    }
+    if (path === '/api/integrations/github/repositories' && method === 'GET') {
+      const accessToken = await getGitHubToken(user.id);
+      if (!accessToken) return send(res, 409, { error: 'GITHUB_NOT_CONNECTED', message: 'Connect GitHub first.' });
+      const response = await fetch('https://api.github.com/user/repos?sort=updated&per_page=50&visibility=public', { headers: { authorization: 'Bearer ' + accessToken, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', 'user-agent': 'PROMPTX-AI' } });
+      if (!response.ok) return send(res, 502, { error: 'GITHUB_API_ERROR', message: 'GitHub could not list repositories right now.' });
+      const repositories = (await response.json()).map(item => ({ id: item.id, name: item.name, fullName: item.full_name, url: item.html_url, private: item.private, updatedAt: item.updated_at }));
+      return send(res, 200, { repositories });
+    }
+    if (path === '/api/integrations/github/repositories/create' && method === 'POST') {
+      const body = await readJson(req);
+      const repositoryName = typeof body.name === 'string' ? body.name.trim() : '';
+      if (!/^[A-Za-z0-9_.-]{1,100}$/.test(repositoryName) || repositoryName === '.' || repositoryName === '..') return send(res, 400, { error: 'INVALID_REPOSITORY_NAME', message: 'Use 1–100 letters, numbers, dots, hyphens or underscores.' });
+      const accessToken = await getGitHubToken(user.id);
+      if (!accessToken) return send(res, 409, { error: 'GITHUB_NOT_CONNECTED', message: 'Connect GitHub first.' });
+      const response = await fetch('https://api.github.com/user/repos', { method: 'POST', headers: { authorization: 'Bearer ' + accessToken, accept: 'application/vnd.github+json', 'content-type': 'application/json', 'x-github-api-version': '2022-11-28', 'user-agent': 'PROMPTX-AI' }, body: JSON.stringify({ name: repositoryName, description: 'Built with PROMPTX AI', private: false, auto_init: true }) });
+      const data = await response.json();
+      if (!response.ok) return send(res, response.status === 422 ? 409 : 502, { error: 'GITHUB_REPOSITORY_CREATE_FAILED', message: response.status === 422 ? 'That repository name is already used or unavailable.' : 'GitHub could not create the repository.' });
+      return send(res, 201, { repository: { id: data.id, name: data.name, fullName: data.full_name, url: data.html_url, private: data.private, defaultBranch: data.default_branch } });
+    }
+    return send(res, 404, { error: 'NOT_FOUND', message: 'GitHub integration route not found.' });
+  }
   if (path === '/api/projects' && method === 'GET') {
     return send(res, 200, { projects: await listUserProjects(user.id) });
   }
