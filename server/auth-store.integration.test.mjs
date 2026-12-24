@@ -18,7 +18,7 @@ test('PostgreSQL account, session and project ownership integration', {
   skip: !process.env.DATABASE_URL
 }, async () => {
   await initializeAuthStore();
-  const email = `ci-${randomUUID()}@promptx.test`;
+  const email = `ci-${randomUUID()}@example.com`;
   const password = 'CI-only-Password-123!';
   let sessionToken = '';
   let projectId = '';
