@@ -66,7 +66,7 @@ async function passwordDigest(password, salt = randomBytes(16).toString('hex')) 
 export async function registerAccount(emailInput, password) {
   const db = requirePool();
   const email = typeof emailInput === 'string' ? emailInput.trim().toLowerCase() : '';
-  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || email.length > 254) {
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
     const error = new Error('INVALID_EMAIL'); error.status = 400; throw error;
   }
   if (typeof password !== 'string' || password.length < 12 || password.length > 128) {
