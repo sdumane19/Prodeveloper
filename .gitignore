@@ -5,3 +5,11 @@ dist
 !.env.example
 .DS_Store
 *.log
+
+# Capacitor native build outputs
+android/.gradle/
+android/**/build/
+android/local.properties
+ios/Pods/
+ios/build/
+ios/DerivedData/
