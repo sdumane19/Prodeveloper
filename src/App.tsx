@@ -537,7 +537,7 @@ export default function App() {
           {!plan && <small>Open a planned project to enable AI repair.</small>}
         </div>}
         {repairResult && <div className="repair-review">
-          <div className="repair-review-heading"><div><b>REVIEW PROPOSED CHANGES</b><span>{repairResult.files.length} file(s) · nothing applied yet</span></div><badge className="preview-state">REVIEW</badge></div>
+          <div className="repair-review-heading"><div><b>REVIEW PROPOSED CHANGES</b><span>{repairResult.files.length} file(s) · nothing applied yet</span></div><span className="preview-state">REVIEW</span></div>
           <p>{repairResult.summary}</p>
           {repairResult.files.map(file => {
             const original = generatedFiles.find(item => item.path === file.path);
