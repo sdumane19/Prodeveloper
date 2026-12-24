@@ -281,3 +281,10 @@ The source editor can request a replacement for one selected file without rebuil
 ## Live multi-stage generation progress
 
 The code-generation API starts a short-lived background job and returns a random job ID. The workspace polls a read-only job-status endpoint and displays progress for manifest planning, each sequential generation stage, and final validation. Job status and completed source are held in API-process memory for up to 30 minutes after the last update; a server restart or routing a poll to another API replica can lose the job. This first version therefore expects a single API process or sticky routing and is not a durable distributed queue. The API caps concurrent in-memory generation jobs and does not expose provider tokens or intermediate source files. Progress updates occur at stage boundaries, not token-by-token.
+
+
+### Milestone 15 — Static web project QA
+
+The `POST /api/qa` endpoint checks App and Website projects without executing their code. It validates bounded, safe relative file paths and reports HTML entry point, page title, responsive viewport metadata, semantic landmarks, local stylesheet presence, local asset references, classic JavaScript syntax (parse-only), and balanced CSS blocks. Reports include passed, failed and warning checks plus a concise summary. Recommendations such as missing accessibility-oriented document structure are warnings; missing entry points, unresolved local assets, JavaScript parse errors and malformed CSS block structure are failures.
+
+This is static validation, not a full browser compatibility or end-to-end test. JavaScript is parsed but never executed by the QA endpoint. External services, browser-specific behavior, module bundlers, backend routes and visual design still require manual preview and testing. Godot projects continue to use the separate isolated Godot build runner.
