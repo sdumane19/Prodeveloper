@@ -76,7 +76,7 @@ age -d -i "$AGE_IDENTITY_FILE" /path/to/backup.dump.age \
       pg_restore -U promptx -d promptx_restore_test --no-owner --no-privileges
 ```
 
-The repository's `ops/verify-postgres-backup.sh` automates checksum validation and a temporary-database restore test. It expects the age identity to be available to the `age` process through its normal environment/configuration; never copy the private identity into the repository or production env file.
+The repository's `ops/verify-postgres-backup.sh` automates checksum validation and a temporary-database restore test. Set `AGE_IDENTITY_FILE=/secure/location/age-identity.txt` when running it so the script can decrypt the backup; never copy the private identity into the repository or production env file.
 
 ## 6. Rollback
 
