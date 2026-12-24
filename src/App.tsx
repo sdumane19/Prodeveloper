@@ -218,6 +218,40 @@ export default function App() {
     picker.click();
   }
 
+  async function submitAccount(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setAccountBusy(true); setNotice('');
+    try {
+      const response = await fetch(accountMode === 'register' ? '/api/auth/register' : '/api/auth/login', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: accountEmail, password: accountPassword }) });
+      const data = await response.json(); if (!response.ok) throw new Error(data.message || 'Account request failed.');
+      setAccountUser(data.user as AccountUser); setAccountPassword(''); setAccountOpen(false);
+      setNotice(accountMode === 'register' ? 'Account created. You are signed in.' : 'Welcome back. You are signed in.');
+      await syncCloudProjects(data.user as AccountUser);
+    } catch (error) { setNotice(error instanceof Error ? error.message : 'Could not connect to account services.'); } finally { setAccountBusy(false); }
+  }
+
+  async function signOut() {
+    setAccountBusy(true);
+    try { const response = await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: '{}' }); if (!response.ok) throw new Error('Could not sign out.'); setAccountUser(null); setNotice('Signed out. Your local projects remain on this device.'); }
+    catch (error) { setNotice(error instanceof Error ? error.message : 'Could not sign out.'); } finally { setAccountBusy(false); }
+  }
+
+  async function syncCloudProjects(user = accountUser) {
+    if (!user) { setNotice('Sign in first to sync projects to the cloud.'); setAccountOpen(true); return; }
+    setCloudBusy(true);
+    try {
+      const synced: Project[] = [];
+      for (const project of [...projects]) {
+        const response = await fetch(project.cloudId ? '/api/projects/' + project.cloudId : '/api/projects', { method: project.cloudId ? 'PUT' : 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ project }) });
+        const data = await response.json(); if (!response.ok) throw new Error(data.message || 'A project could not be synced.');
+        synced.push({ ...project, cloudId: data.saved.id });
+      }
+      const response = await fetch('/api/projects', { credentials: 'same-origin' }); const data = await response.json();
+      if (!response.ok) throw new Error(data.message || 'Could not load cloud projects.');
+      const remote: Project[] = (data.projects || []).map((item: { id: string; project: Project }) => ({ ...item.project, cloudId: item.id }));
+      remote.forEach(item => { if (!synced.some(local => local.cloudId === item.cloudId)) synced.push(item); });
+      setProjects(synced); setNotice('Cloud sync complete. ' + synced.length + ' project(s) available in this workspace.');
+    } catch (error) { setNotice(error instanceof Error ? error.message : 'Cloud sync failed.'); } finally { setCloudBusy(false); }
+  }
   async function createProject() {
     if (prompt.trim().length < 12) {
       setNotice('Describe your idea in a little more detail first.');
