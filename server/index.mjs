@@ -1,23 +1,25 @@
 import 'dotenv/config';
 import http from 'node:http';
 import { runIsolatedBuild } from './build-runner.mjs';
+import { initializeAuthStore, isAuthConfigured, registerAccount, loginAccount, createSession, findSession, deleteSession, listUserProjects, saveUserProject, deleteUserProject, sessionCookie, clearSessionCookie, readSessionCookie, isSameOriginRequest } from './auth-store.mjs';
 
 const PORT = Number(process.env.API_PORT || 8787);
 const MODEL = process.env.AI_MODEL || 'gpt-4.1-mini';
 const API_BASE = (process.env.AI_BASE_URL || 'https://api.openai.com/v1').replace(/\/$/, '');
 const API_KEY = process.env.AI_API_KEY;
-const MAX_BODY = 100_000;
+const MAX_BODY = 1_100_000;
 const WINDOW_MS = 60_000;
 const MAX_REQUESTS = 12;
 const hits = new Map();
 
-const send = (res, status, payload) => {
+const send = (res, status, payload, extraHeaders = {}) => {
   const body = JSON.stringify(payload);
   res.writeHead(status, {
     'content-type': 'application/json; charset=utf-8',
     'content-length': Buffer.byteLength(body),
     'cache-control': 'no-store',
-    'x-content-type-options': 'nosniff'
+    'x-content-type-options': 'nosniff',
+    ...extraHeaders
   });
   res.end(body);
 };
@@ -186,10 +188,76 @@ async function generateProjectFiles(prompt, kind, plan) {
   }
 }
 
+async function handleAccountRoutes(req, res, url) {
+  const path = url.pathname;
+  const method = req.method;
+  const authPath = path.startsWith('/api/auth/');
+  const projectPath = path === '/api/projects' || path.startsWith('/api/projects/');
+  if (!authPath && !projectPath) return null;
+  if (!isAuthConfigured()) return send(res, 503, { error: 'ACCOUNT_STORAGE_NOT_CONFIGURED', message: 'Cloud accounts are not configured yet. Set DATABASE_URL on the server.' });
+  if (['POST', 'PUT', 'DELETE'].includes(method) && !isSameOriginRequest(req)) {
+    return send(res, 403, { error: 'ORIGIN_REJECTED', message: 'Request origin could not be verified.' });
+  }
+  if (method !== 'GET' && !['POST', 'PUT', 'DELETE'].includes(method)) {
+    return send(res, 405, { error: 'METHOD_NOT_ALLOWED', message: 'Method not allowed.' });
+  }
+  const token = readSessionCookie(req);
+  if (path === '/api/auth/register' && method === 'POST') {
+    const body = await readJson(req);
+    const user = await registerAccount(body.email, body.password);
+    const session = await createSession(user.id);
+    return send(res, 201, { user }, { 'set-cookie': sessionCookie(session.token, session.expiresAt) });
+  }
+  if (path === '/api/auth/login' && method === 'POST') {
+    const body = await readJson(req);
+    const user = await loginAccount(body.email, body.password);
+    if (!user) return send(res, 401, { error: 'INVALID_LOGIN', message: 'Email or password is incorrect.' });
+    const session = await createSession(user.id);
+    return send(res, 200, { user }, { 'set-cookie': sessionCookie(session.token, session.expiresAt) });
+  }
+  if (path === '/api/auth/logout' && method === 'POST') {
+    await deleteSession(token);
+    return send(res, 200, { ok: true }, { 'set-cookie': clearSessionCookie() });
+  }
+  if (path === '/api/auth/me' && method === 'GET') {
+    const user = await findSession(token);
+    return send(res, 200, { user });
+  }
+  const user = await findSession(token);
+  if (!user) return send(res, 401, { error: 'AUTH_REQUIRED', message: 'Sign in to access cloud projects.' });
+  if (path === '/api/projects' && method === 'GET') {
+    return send(res, 200, { projects: await listUserProjects(user.id) });
+  }
+  if (path === '/api/projects' && method === 'POST') {
+    const body = await readJson(req);
+    return send(res, 201, { saved: await saveUserProject(user.id, body.project) });
+  }
+  const match = path.match(/^\\/api\\/projects\\/([0-9a-f-]{36})$/i);
+  if (match && method === 'PUT') {
+    const body = await readJson(req);
+    return send(res, 200, { saved: await saveUserProject(user.id, { ...body.project, cloudId: match[1] }) });
+  }
+  if (match && method === 'DELETE') {
+    const deleted = await deleteUserProject(user.id, match[1]);
+    return send(res, deleted ? 200 : 404, { deleted });
+  }
+  return send(res, 404, { error: 'NOT_FOUND', message: 'Account route not found.' });
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
   if (req.method === 'GET' && url.pathname === '/api/health') {
-    return send(res, 200, { ok: true, service: 'promptx-planning-api', aiConfigured: Boolean(API_KEY), buildRunnerEnabled: process.env.PROMPTX_BUILD_ENABLED === 'true' });
+    return send(res, 200, { ok: true, service: 'promptx-planning-api', aiConfigured: Boolean(API_KEY), buildRunnerEnabled: process.env.PROMPTX_BUILD_ENABLED === 'true', accountStorageConfigured: isAuthConfigured() });
+  }
+  try {
+    const accountResponse = await handleAccountRoutes(req, res, url);
+    if (accountResponse !== null) return accountResponse;
+  } catch (error) {
+    if (error.message === 'REQUEST_TOO_LARGE') return send(res, 413, { error: 'REQUEST_TOO_LARGE', message: 'Request is too large.' });
+    if (error instanceof SyntaxError) return send(res, 400, { error: 'INVALID_JSON', message: 'Request body must be valid JSON.' });
+    const accountMessages = { INVALID_EMAIL: 'Enter a valid email address.', WEAK_PASSWORD: 'Use a password with at least 12 characters.', ACCOUNT_EXISTS: 'An account with this email already exists.', ACCOUNT_STORAGE_NOT_CONFIGURED: 'Cloud accounts are not configured yet.', INVALID_PROJECT: 'The project payload is invalid or too large.', PROJECT_NOT_FOUND: 'That cloud project could not be found.' };
+    console.error('PROMPTX account request failed:', error.message);
+    return send(res, error.status || 500, { error: error.message || 'ACCOUNT_REQUEST_FAILED', message: accountMessages[error.message] || 'The account request could not be completed.' });
   }
   if (req.method !== 'POST' || !['/api/plan', '/api/generate', '/api/build'].includes(url.pathname)) {
     return send(res, 404, { error: 'NOT_FOUND', message: 'Route not found.' });
@@ -249,4 +317,9 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, () => console.log(`PROMPTX planning API listening on http://localhost:${PORT}`));
+initializeAuthStore().then(() => {
+  server.listen(PORT, () => console.log(`PROMPTX planning API listening on http://localhost:${PORT}`));
+}).catch(error => {
+  console.error('PROMPTX account database initialization failed:', error.message);
+  process.exit(1);
+});
