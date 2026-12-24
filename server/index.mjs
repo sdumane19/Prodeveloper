@@ -4,7 +4,7 @@ import http from 'node:http';
 import { runIsolatedBuild } from './build-runner.mjs';
 import { validateWebProject } from './web-qa.mjs';
 import { githubOAuthConfigured, initializeGitHubStore, createGitHubState, consumeGitHubState, saveGitHubConnection, getGitHubConnection, getGitHubToken, deleteGitHubConnection, closeGitHubStore } from './github-store.mjs';
-import { initializeAuthStore, checkAuthStore, closeAuthStore, isAuthConfigured, registerAccount, loginAccount, createSession, findSession, deleteSession, listUserProjects, saveUserProject, deleteUserProject, sessionCookie, clearSessionCookie, readSessionCookie, isSameOriginRequest } from './auth-store.mjs';
+import { initializeAuthStore, checkAuthStore, closeAuthStore, isAuthConfigured, registerAccount, loginAccount, createSession, findSession, deleteSession, listUserProjects, saveUserProject, deleteUserProject, sessionCookie, clearSessionCookie, readSessionCookie, readBearerToken, findMobileSession, createMobileSession, deleteMobileSession, isSameOriginRequest } from './auth-store.mjs';
 
 const PORT = Number(process.env.API_PORT || 8787);
 const MODEL = process.env.AI_MODEL || 'gpt-4.1-mini';
@@ -421,19 +421,47 @@ async function handleAccountRoutes(req, res, url) {
   const path = url.pathname;
   const method = req.method;
   const authPath = path.startsWith('/api/auth/');
+  const mobileAuthPath = path.startsWith('/api/mobile/auth/');
   const projectPath = path === '/api/projects' || path.startsWith('/api/projects/');
   const githubPath = path.startsWith('/api/integrations/github/');
-  if (!authPath && !projectPath && !githubPath) return null;
+  if (!authPath && !mobileAuthPath && !projectPath && !githubPath) return null;
   if (!isAuthConfigured()) return send(res, 503, { error: 'ACCOUNT_STORAGE_NOT_CONFIGURED', message: 'Cloud accounts are not configured yet. Set DATABASE_URL on the server.' });
-  if (['POST', 'PUT', 'DELETE'].includes(method) && !isSameOriginRequest(req)) {
+  const bearerToken = readBearerToken(req);
+  const mobileUser = bearerToken ? await findMobileSession(bearerToken) : null;
+  const mobileLoginPath = path === '/api/mobile/auth/login' || path === '/api/mobile/auth/register';
+  if (['POST', 'PUT', 'DELETE'].includes(method) && !mobileAuthPath && !isSameOriginRequest(req) && !mobileUser) {
     return send(res, 403, { error: 'ORIGIN_REJECTED', message: 'Request origin could not be verified.' });
   }
   if (method !== 'GET' && !['POST', 'PUT', 'DELETE'].includes(method)) {
     return send(res, 405, { error: 'METHOD_NOT_ALLOWED', message: 'Method not allowed.' });
   }
   if (['POST', 'PUT'].includes(method) && !(req.headers['content-type'] || '').includes('application/json')) return send(res, 415, { error: 'JSON_REQUIRED', message: 'Send a JSON request.' });
-  if (githubPath && method === 'POST' && !isSameOriginRequest(req)) return send(res, 403, { error: 'ORIGIN_REJECTED', message: 'Request origin could not be verified.' });
+  if (githubPath && method === 'POST' && !isSameOriginRequest(req) && !mobileUser) return send(res, 403, { error: 'ORIGIN_REJECTED', message: 'Request origin could not be verified.' });
   if (githubPath && !githubOAuthConfigured()) return send(res, 503, { error: 'GITHUB_OAUTH_NOT_CONFIGURED', message: 'GitHub integration is not configured by the server operator yet.' });
+  if (mobileAuthPath) {
+    if (path === '/api/mobile/auth/register' && method === 'POST') {
+      const body = await readJson(req);
+      const user = await registerAccount(body.email, body.password);
+      const session = await createMobileSession(user.id);
+      return send(res, 201, { user, token: session.token, expiresAt: session.expiresAt.toISOString(), tokenType: 'Bearer' });
+    }
+    if (path === '/api/mobile/auth/login' && method === 'POST') {
+      const body = await readJson(req);
+      const user = await loginAccount(body.email, body.password);
+      if (!user) return send(res, 401, { error: 'INVALID_LOGIN', message: 'Email or password is incorrect.' });
+      const session = await createMobileSession(user.id);
+      return send(res, 200, { user, token: session.token, expiresAt: session.expiresAt.toISOString(), tokenType: 'Bearer' });
+    }
+    if (path === '/api/mobile/auth/me' && method === 'GET') {
+      return send(res, 200, { user: mobileUser });
+    }
+    if (path === '/api/mobile/auth/logout' && method === 'POST') {
+      if (!mobileUser) return send(res, 401, { error: 'AUTH_REQUIRED', message: 'Sign in to continue.' });
+      await deleteMobileSession(bearerToken);
+      return send(res, 200, { ok: true });
+    }
+    return send(res, 404, { error: 'NOT_FOUND', message: 'Mobile authentication route not found.' });
+  }
   const token = readSessionCookie(req);
   if (path === '/api/auth/register' && method === 'POST') {
     const body = await readJson(req);
@@ -453,7 +481,7 @@ async function handleAccountRoutes(req, res, url) {
     return send(res, 200, { ok: true }, { 'set-cookie': clearSessionCookie() });
   }
   if (path === '/api/auth/me' && method === 'GET') {
-    const user = await findSession(token);
+    const user = bearerToken ? mobileUser : await findSession(token);
     return send(res, 200, { user });
   }
   const user = await findSession(token);
@@ -658,6 +686,19 @@ async function handleAccountRoutes(req, res, url) {
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+  const origin = req.headers.origin || '';
+  const allowedOrigins = (process.env.PROMPTX_ALLOWED_ORIGINS || '').split(',').map(value => value.trim()).filter(Boolean);
+  if (origin && allowedOrigins.includes(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+  }
+  if (req.method === 'OPTIONS') {
+    if (!origin || !allowedOrigins.includes(origin)) return send(res, 403, { error: 'ORIGIN_REJECTED', message: 'Request origin is not in the configured allowlist.' });
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    res.setHeader('Access-Control-Max-Age', '600');
+    return res.writeHead(204).end();
+  }
   if (req.method === 'GET' && url.pathname === '/api/integrations/github/callback') {
     try {
       const stateUserId = await consumeGitHubState(url.searchParams.get('state'));
@@ -683,7 +724,7 @@ const server = http.createServer(async (req, res) => {
     const ready = !accountStorage.configured || accountStorage.connected;
     return send(res, ready ? 200 : 503, { ok: ready, service: 'promptx-planning-api', aiConfigured: Boolean(API_KEY), buildRunnerEnabled: process.env.PROMPTX_BUILD_ENABLED === 'true', accountStorageConfigured: isAuthConfigured(), accountStorageConnected: accountStorage.connected });
   }
-  const rateBucket = url.pathname.startsWith('/api/auth/') || url.pathname.startsWith('/api/integrations/github/') ? 'auth' : ['/api/repair', '/api/regenerate-file'].includes(url.pathname) ? 'repair' : 'api';
+  const rateBucket = url.pathname.startsWith('/api/auth/') || url.pathname.startsWith('/api/mobile/auth/') || url.pathname.startsWith('/api/integrations/github/') ? 'auth' : ['/api/repair', '/api/regenerate-file'].includes(url.pathname) ? 'repair' : 'api';
   if (rateLimited(req, rateBucket)) return send(res, 429, { error: 'RATE_LIMITED', message: rateBucket === 'auth' ? 'Too many sign-in attempts. Please wait before trying again.' : rateBucket === 'repair' ? 'Too many AI repair requests. Please wait 15 minutes before trying again.' : 'Too many requests. Please wait a minute and try again.' });
   if (req.method === 'GET' && url.pathname.startsWith('/api/generation-jobs/')) {
     cleanGenerationJobs();
@@ -698,7 +739,7 @@ const server = http.createServer(async (req, res) => {
       ...(job.status === 'failed' ? { error: job.error } : {})
     });
   }
-  if (url.pathname.startsWith('/api/auth/') || url.pathname === '/api/projects' || url.pathname.startsWith('/api/projects/') || url.pathname.startsWith('/api/integrations/github/')) {
+  if (url.pathname.startsWith('/api/auth/') || url.pathname.startsWith('/api/mobile/auth/') || url.pathname === '/api/projects' || url.pathname.startsWith('/api/projects/') || url.pathname.startsWith('/api/integrations/github/')) {
     try {
       await handleAccountRoutes(req, res, url);
     } catch (error) {
