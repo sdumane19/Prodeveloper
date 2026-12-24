@@ -68,7 +68,7 @@ export function validateWebProject(files) {
 
   const hasTitle = /<title(?:\s[^>]*)?>[\s\S]*?<\/title>/i.test(html);
   const hasViewport = /<meta\s+[^>]*name\s*=\s*["']viewport["']/i.test(html);
-  const hasLandmark = /<(main|header|nav|footer)\\b/i.test(html);
+  const hasLandmark = /<(main|header|nav|footer)\b/i.test(html);
   add('Document title', hasTitle, hasTitle ? 'A page title is present.' : 'Add a descriptive <title> element.', 'warning');
   add('Responsive viewport', hasViewport, hasViewport ? 'Viewport metadata is present.' : 'Add a responsive viewport meta tag.', 'warning');
   add('Semantic page landmark', hasLandmark, hasLandmark ? 'A semantic page landmark is present.' : 'Add a main, header, nav or footer landmark.', 'warning');
@@ -89,7 +89,7 @@ export function validateWebProject(files) {
     unsafe.length ? 'Unsafe relative asset reference(s): ' + unsafe.slice(0, 5).join(', ') :
       missing.length ? 'Missing local asset(s): ' + missing.slice(0, 8).join(', ') : 'All referenced local assets were found.');
 
-  const scriptFiles = paths.filter(path => /\\.js$/i.test(path));
+  const scriptFiles = paths.filter(path => /\.js$/i.test(path));
   const syntaxErrors = [];
   for (const path of scriptFiles) {
     try { new vm.Script(source.get(path), { filename: path }); }
