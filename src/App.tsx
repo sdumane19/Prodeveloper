@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
-import { Activity, ArrowUpRight, Bot, Check, ChevronRight, Command, Cpu, FolderKanban, Gamepad2, Globe2, History, Layers3, Pencil, Plus, Rocket, Save, ShieldCheck, Smartphone, Sparkles, Trash2, WandSparkles } from 'lucide-react';
+import { Activity, ArrowUpRight, Bot, Check, ChevronRight, Command, Cpu, Database, FolderKanban, Gamepad2, Globe2, History, Layers3, Pencil, Plus, RefreshCw, Rocket, Save, Server, ShieldCheck, Smartphone, Sparkles, Trash2, WandSparkles } from 'lucide-react';
 
 type BuildType = 'App' | 'Website' | '2D Game' | '3D Game';
 type Plan = {
@@ -17,6 +17,7 @@ type Project = { id: number; cloudId?: string; name: string; kind: BuildType; pr
 type GeneratedFile = { path: string; language: string; purpose: string; content: string };
 type AccountUser = { id: string; email: string; createdAt: string };
 type BuildResult = { status: 'passed' | 'failed'; engine: string; exitCode: number; durationMs: number; checks: { name: string; status: 'passed' | 'failed' | 'skipped'; details: string }[]; output: string };
+type SystemHealth = { ok: boolean; service: string; aiConfigured: boolean; buildRunnerEnabled: boolean; accountStorageConfigured: boolean; accountStorageConnected: boolean };
 
 const starters = [
   { title: 'Mobile app', icon: Smartphone, prompt: 'Build a mobile app with user accounts, a clean dashboard and useful everyday tools.' },
@@ -123,7 +124,11 @@ export default function App() {
   const [accountPassword, setAccountPassword] = useState('');
   const [accountBusy, setAccountBusy] = useState(false);
   const [cloudBusy, setCloudBusy] = useState(false);
-  const [tab, setTab] = useState<'build' | 'projects'>('build');
+  const [tab, setTab] = useState<'build' | 'projects' | 'system'>('build');
+  const [systemHealth, setSystemHealth] = useState<SystemHealth | null>(null);
+  const [systemCheckedAt, setSystemCheckedAt] = useState<number | null>(null);
+  const [systemLoading, setSystemLoading] = useState(false);
+  const [systemError, setSystemError] = useState('');
   const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(false);
   const [plan, setPlan] = useState<Plan | null>(null);
@@ -350,6 +355,18 @@ export default function App() {
     }
   }
 
+  async function refreshSystemHealth() {
+    setSystemLoading(true); setSystemError('');
+    try {
+      const response = await fetch('/api/health', { credentials: 'same-origin', cache: 'no-store' });
+      const data = await response.json();
+      if (!response.ok && response.status !== 503) throw new Error(data.message || 'Health check request failed.');
+      setSystemHealth(data as SystemHealth); setSystemCheckedAt(Date.now());
+    } catch (error) {
+      setSystemHealth(null); setSystemError(error instanceof Error ? error.message : 'Could not reach the PROMPTX API.'); setSystemCheckedAt(Date.now());
+    } finally { setSystemLoading(false); }
+  }
+
   return <div className="app-shell">
     <aside className="sidebar">
       <div className="brand"><div className="brand-icon"><Command size={18}/></div><span>PROMPTX <b>AI</b></span></div>
@@ -357,12 +374,13 @@ export default function App() {
       <div className="side-label">WORKSPACE</div>
       <button className={tab === 'build' ? 'nav active' : 'nav'} onClick={() => setTab('build')}><WandSparkles size={17}/> New build</button>
       <button className={tab === 'projects' ? 'nav active' : 'nav'} onClick={() => setTab('projects')}><FolderKanban size={17}/> My projects <span className="nav-count">{projects.length}</span></button>
+      <button className={tab === 'system' ? 'nav active' : 'nav'} onClick={() => { setTab('system'); void refreshSystemHealth(); }}><Activity size={17}/> System status</button>
       <div className="side-label">PLATFORM</div>
       <div className="platform-note"><Layers3 size={16}/><span>Apps · Websites · Games</span></div>
       <div className="sidebar-bottom"><div className="capacity"><div><span>BUILD PIPELINE</span><Activity size={14}/></div><b>AI planning online</b><small>Code generation available</small></div><button className="account account-button" onClick={() => setAccountOpen(true)}><div>{accountUser ? accountUser.email.slice(0,1).toUpperCase() : "PX"}</div><span><b>{accountUser ? accountUser.email : "My account"}</b><small>{accountUser ? "Cloud account" : "Local workspace · Sign in"}</small></span></button></div>
     </aside>
     <main className="main">
-      <header className="topbar"><div><span>Workspace</span><i>/</i><b>{tab === 'build' ? 'New build' : 'My projects'}</b></div><div className="system"><span className="online-dot"/> Planning API ready <div className="avatar">PX</div></div></header>
+      <header className="topbar"><div><span>Workspace</span><i>/</i><b>{tab === 'build' ? 'New build' : tab === 'projects' ? 'My projects' : 'System status'}</b></div><div className="system"><span className="online-dot"/> Planning API ready <div className="avatar">PX</div></div></header>
       {tab === 'build' ? <section className="content">
         {plan && <div className="save-project-bar"><span><Save size={14}/> {activeProjectId ? 'Project workspace' : 'Unsaved workspace'} · auto-saved locally</span><button onClick={saveCurrentProject} disabled={!activeProjectId}><Save size={14}/> Save snapshot</button></div>}
         <div className="eyebrow"><span/> AI DEVELOPMENT WORKSPACE <em>PLANNING ENGINE</em></div>
@@ -419,6 +437,19 @@ export default function App() {
         <div className="eyebrow"><span/> YOUR WORKSPACE</div><h1>My <strong>projects.</strong></h1><p className="intro">Your product ideas, organized in one place.</p>
         <div className="project-toolbar"><span>{projects.length} saved project{projects.length === 1 ? '' : 's'} · stored in this browser</span><div className="project-toolbar-actions"><button onClick={() => syncCloudProjects()} disabled={cloudBusy}><Save size={13}/> {cloudBusy ? "Syncing..." : "Sync cloud"}</button><button onClick={importProjectBackup}><FolderKanban size={13}/> Import backup</button><button className="primary" onClick={() => { setActiveProjectId(null); setPrompt(''); setPlan(null); setGeneratedFiles([]); setTab('build'); }}><Plus size={15}/> New project</button></div></div>
         {projects.length === 0 ? <div className="empty"><FolderKanban size={30}/><b>No projects yet</b><small>Create your first project plan to get started.</small></div> : <div className="project-grid">{projects.map(p => <article className="project" key={p.id}><div><span>{p.kind}</span><small>{p.status}</small></div><h3>{p.name}</h3><p>{p.prompt}</p><div className="project-meta"><span>Updated {new Date(p.updatedAt).toLocaleString()}</span><span>{p.files?.length || 0} files · {p.versions?.length || 0} versions</span></div><div className="project-actions"><button onClick={() => openProject(p)}><FolderKanban size={13}/> Open</button><button onClick={() => renameProject(p)}><Pencil size={13}/> Rename</button><button onClick={() => exportProjectBackup(p)}><ArrowUpRight size={13}/> Backup</button><button onClick={() => deleteProject(p)}><Trash2 size={13}/> Delete</button></div>{p.versions?.length > 0 && <details className="version-list"><summary><History size={13}/> Version history ({p.versions.length})</summary>{[...p.versions].reverse().map(v => <div className="version-row" key={v.id}><span><b>{v.label}</b><small>{new Date(v.savedAt).toLocaleString()} · {v.files.length} files</small></span><button onClick={() => restoreVersion(p, v)}>Restore</button></div>)}</details>}</article>)}</div>}
+      </section> : <section className="content">
+        <div className="eyebrow"><span/> PLATFORM OPERATIONS</div>
+        <h1>System <strong>status.</strong></h1>
+        <p className="intro">Live read-only checks of the PROMPTX API and service configuration. This is not a full infrastructure metrics monitor.</p>
+        <div className="status-toolbar"><span>{systemCheckedAt ? 'Last checked ' + new Date(systemCheckedAt).toLocaleString() : 'No health check has been run yet.'}</span><button className="primary" onClick={refreshSystemHealth} disabled={systemLoading}><RefreshCw size={14}/> {systemLoading ? 'Checking...' : 'Refresh status'}</button></div>
+        {systemError ? <div className="status-error"><b>API unreachable</b><span>{systemError}</span></div> : null}
+        <div className="status-grid">
+          <article className="status-card"><div><Server size={18}/><span>API SERVICE</span></div><b className={systemHealth ? (systemHealth.ok ? 'status-good' : 'status-bad') : 'status-unknown'}>{systemHealth ? (systemHealth.ok ? 'Operational' : 'Degraded') : systemLoading ? 'Checking' : 'Not checked'}</b><small>{systemHealth?.service || 'Waiting for /api/health response'}</small></article>
+          <article className="status-card"><div><Database size={18}/><span>POSTGRESQL STORAGE</span></div><b className={!systemHealth ? 'status-unknown' : !systemHealth.accountStorageConfigured ? 'status-neutral' : systemHealth.accountStorageConnected ? 'status-good' : 'status-bad'}>{!systemHealth ? 'Not checked' : !systemHealth.accountStorageConfigured ? 'Not configured' : systemHealth.accountStorageConnected ? 'Connected' : 'Disconnected'}</b><small>Account and cloud-project database connection</small></article>
+          <article className="status-card"><div><Bot size={18}/><span>AI PROVIDER</span></div><b className={!systemHealth ? 'status-unknown' : systemHealth.aiConfigured ? 'status-good' : 'status-neutral'}>{!systemHealth ? 'Not checked' : systemHealth.aiConfigured ? 'Configured' : 'Not configured'}</b><small>Server-side key presence only; no secret is exposed</small></article>
+          <article className="status-card"><div><Rocket size={18}/><span>ISOLATED BUILD RUNNER</span></div><b className={!systemHealth ? 'status-unknown' : systemHealth.buildRunnerEnabled ? 'status-good' : 'status-neutral'}>{!systemHealth ? 'Not checked' : systemHealth.buildRunnerEnabled ? 'Enabled' : 'Disabled'}</b><small>Godot build validation feature flag</small></article>
+        </div>
+        <div className="status-footnote"><ShieldCheck size={16}/><span>This page only reads the existing health endpoint. It cannot restart services, change settings, inspect user projects or trigger database operations.</span></div>
       </section>}
       {accountOpen && <div className="account-overlay"><form className="account-dialog" onSubmit={submitAccount}>
         <button type="button" className="account-close" onClick={() => setAccountOpen(false)}>×</button>
