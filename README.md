@@ -321,3 +321,12 @@ This milestone improves repeatability but does not deploy a live hosted service 
 The Node test suite now starts the actual API server as a child process with production-like configuration and no AI/database secrets. It checks the health response and cache/security headers, rejects unsupported content types and malformed JSON, rejects web QA requests for unsupported project types, confirms the isolated build route stays disabled when not explicitly enabled, and verifies unknown routes return a structured 404. The test shuts down the child server after the checks. CI also syntax-checks this test file.
 
 These smoke tests exercise the HTTP server and route handling, unlike frontend-only tests that mock API responses. They do not replace a live deployment test with real OAuth credentials, a real AI provider, external TLS, mobile devices or the optional Godot worker.
+
+
+### Milestone 21 — Final release gate and launch checklist
+
+The repository now has a tagged **PROMPTX Release Gate** workflow. It reruns server/database tests, the production frontend build, Chromium browser tests, both production container builds, production Compose validation and operational script checks for a release candidate. The container publishing workflow also runs for version tags and publishes version-tagged plus commit-SHA-tagged API and frontend images.
+
+See [the final release checklist](docs/RELEASE_CHECKLIST.md) for the human-controlled live-host requirements and [the production runbook](docs/PRODUCTION_RUNBOOK.md) for deployment, health checks, backups and rollback.
+
+This is release automation and launch preparation, not a claim of a live public deployment. A production host, DNS/TLS, production secrets, a real AI provider, and live user-journey/restore checks still need to be configured and verified by the account owner.
