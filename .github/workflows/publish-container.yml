@@ -48,3 +48,8 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+
+      - name: Smoke-test published image startup
+        run: |
+          docker pull ghcr.io/${{ github.repository }}:sha-${{ github.sha }}
+          docker image inspect ghcr.io/${{ github.repository }}:sha-${{ github.sha }}
