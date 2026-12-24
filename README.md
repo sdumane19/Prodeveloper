@@ -360,3 +360,10 @@ PROMPTX now includes a Capacitor 8-compatible secure-storage adapter for native 
 The responsive mobile workspace now uses a dedicated bottom navigation bar for Build, Projects, and System status. The desktop sidebar remains the desktop navigation. On small screens, the account action is available in the top bar, the navigation respects device safe-area insets, and the main workspace reserves space so the bottom bar does not cover content.
 
 Validation: run `npm run build` and `npm run test:e2e`, then verify navigation, account access, project counts, keyboard behavior, and safe-area spacing on real Android and iPhone devices. This UI update does not itself generate native app binaries.
+
+
+## M29 — End-to-end project workflow coverage
+
+The Playwright browser suite now exercises a complete mocked user journey: submit a project brief, receive and render a structured plan, start source generation, poll the generation job to completion, inspect the generated source, reload the workspace, and confirm the project remains available in local storage. Additional browser checks verify that a planning-service error is shown without presenting a false successful plan, and that the mobile Build/Projects navigation switches views at a phone-sized viewport.
+
+The tests use controlled API responses; they do not call a live AI provider, prove model output quality, validate production database persistence, or replace native Android/iOS device testing. Cloud account and project endpoints still require a configured PostgreSQL service and real signed-in test account for a production integration test.
