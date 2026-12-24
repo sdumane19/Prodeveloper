@@ -17,6 +17,7 @@ type GitHubSyncBaseline = { repository: string; branch: string; syncedAt: number
 type Project = { id: number; cloudId?: string; name: string; kind: BuildType; prompt: string; status: string; plan: Plan; files: GeneratedFile[]; updatedAt: number; versions: ProjectVersion[]; githubSync?: GitHubSyncBaseline };
 type GeneratedFile = { path: string; language: string; purpose: string; content: string };
 type AccountUser = { id: string; email: string; createdAt: string };
+type WebQAReport = { status: 'passed' | 'passed_with_warnings' | 'failed'; summary: string; testedFiles: number; totalCharacters: number; checks: { name: string; status: 'passed' | 'warning' | 'failed'; details: string }[]; issues: { check: string; severity: string; message: string }[] };
 type BuildResult = { status: 'passed' | 'failed'; engine: string; exitCode: number; durationMs: number; checks: { name: string; status: 'passed' | 'failed' | 'skipped'; details: string }[]; output: string };
 type SystemHealth = { ok: boolean; service: string; aiConfigured: boolean; buildRunnerEnabled: boolean; accountStorageConfigured: boolean; accountStorageConnected: boolean };
 type PreviewMessage = { type: 'promptx-preview-error'; message: string; source?: string; line?: number };
@@ -161,6 +162,8 @@ export default function App() {
   const [generating, setGenerating] = useState(false);
   const [building, setBuilding] = useState(false);
   const [buildResult, setBuildResult] = useState<BuildResult | null>(null);
+  const [webQA, setWebQA] = useState<WebQAReport | null>(null);
+  const [webQALoading, setWebQALoading] = useState(false);
   const [repairing, setRepairing] = useState(false);
   const [repairResult, setRepairResult] = useState<RepairResult | null>(null);
   const name = useMemo(() => prompt.trim().split(/\s+/).slice(0, 4).join(' ') || 'New project', [prompt]);
@@ -188,7 +191,7 @@ export default function App() {
   function saveEditorFile() {
     if (!selectedEditorFile || !editorDirty) return;
     const updatedFiles = generatedFiles.map(file => file.path === selectedEditorFile.path ? { ...file, content: editorDraft } : file);
-    setGeneratedFiles(updatedFiles); setEditorSavedContent(editorDraft); setEditorUndoStack([]); setBuildResult(null);
+    setGeneratedFiles(updatedFiles); setEditorSavedContent(editorDraft); setEditorUndoStack([]); setBuildResult(null); setWebQA(null);
     if (activeProjectId && plan) {
       const existing = projects.find(item => item.id === activeProjectId);
       if (existing) storeProject({ ...existing, plan, kind, prompt: prompt.trim(), files: updatedFiles, status: 'Source edited' }, 'Edited ' + selectedEditorFile.path);
@@ -209,7 +212,7 @@ export default function App() {
       if (!response.ok) throw new Error(data.message || 'Could not regenerate the selected file.');
       const updatedFiles = generatedFiles.map(file => file.path === data.file.path ? data.file as GeneratedFile : file);
       setGeneratedFiles(updatedFiles); setEditorDraft(data.file.content); setEditorSavedContent(data.file.content);
-      setEditorUndoStack([]); setRegenerationInstruction(''); setBuildResult(null); setRepairResult(null); setPreviewErrors([]);
+      setEditorUndoStack([]); setRegenerationInstruction(''); setBuildResult(null); setWebQA(null); setRepairResult(null); setPreviewErrors([]);
       if (activeProjectId && plan) {
         const existing = projects.find(item => item.id === activeProjectId);
         if (existing) storeProject({ ...existing, plan, kind, prompt: prompt.trim(), files: updatedFiles, status: 'File regenerated' }, 'Regenerated ' + data.file.path);
@@ -589,6 +592,23 @@ export default function App() {
     setNotice('Project source archive prepared for download.');
   }
 
+  async function runWebQA() {
+    if (!generatedFiles.length || !['App', 'Website'].includes(kind) || webQALoading) return;
+    setWebQALoading(true); setWebQA(null); setNotice('');
+    try {
+      const response = await fetch('/api/qa', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ kind, files: generatedFiles })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || 'Static web QA could not complete.');
+      setWebQA(data.qa as WebQAReport);
+      setNotice(data.qa.status === 'failed' ? 'Static web QA found issues to fix.' : data.qa.status === 'passed_with_warnings' ? 'Core web checks passed with recommendations.' : 'Static web QA passed.');
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'Could not run static web QA.');
+    } finally { setWebQALoading(false); }
+  }
+
   async function buildProject() {
     if (!generatedFiles.length) return;
     setBuilding(true);
@@ -726,7 +746,12 @@ export default function App() {
         </div>}
         {previewDocument && (kind === 'App' || kind === 'Website') && <div className="preview-panel">
           <div className="preview-heading"><div><div className="eyebrow"><span/> MILESTONE 8 · INTERACTIVE WEB PREVIEW</div><h2>Live browser preview</h2><p>Local generated JavaScript runs in an isolated iframe. Network access, external scripts, forms and navigation are blocked.</p></div><span className="preview-state"><Check size={12}/> ISOLATED</span></div>
-          <div className="preview-toolbar"><span><Activity size={13}/> {previewErrors.length ? previewErrors.length + ' runtime issue(s) reported' : 'Preview runtime ready'}</span><button onClick={() => { setPreviewErrors([]); setPreviewRevision(value => value + 1); }}><RefreshCw size={13}/> Refresh preview</button></div>
+          <div className="preview-toolbar"><span><Activity size={13}/> {previewErrors.length ? previewErrors.length + ' runtime issue(s) reported' : 'Preview runtime ready'}</span><div><button onClick={runWebQA} disabled={webQALoading}><ShieldCheck size={13}/> {webQALoading ? 'Checking project...' : 'Run static QA'}</button><button onClick={() => { setPreviewErrors([]); setPreviewRevision(value => value + 1); }}><RefreshCw size={13}/> Refresh preview</button></div></div>
+          {webQA && <div className={'build-result ' + (webQA.status === 'failed' ? 'failed' : 'passed')}>
+            <div><b>{webQA.status === 'failed' ? 'STATIC QA FOUND ISSUES' : webQA.status === 'passed_with_warnings' ? 'STATIC QA PASSED WITH RECOMMENDATIONS' : 'STATIC QA PASSED'}</b><span>{webQA.testedFiles} files · {webQA.totalCharacters.toLocaleString()} characters</span></div>
+            <p>{webQA.summary}</p>
+            <div className="qa-checks">{webQA.checks.map((check,index)=><article key={index} className={'qa-check ' + (check.status === 'warning' ? 'skipped' : check.status)}><span>{check.status === 'passed' ? '✓' : check.status === 'failed' ? '!' : '–'}</span><div><b>{check.name}</b><small>{check.details}</small></div><em>{check.status}</em></article>)}</div>
+          </div>}
           <iframe key={previewRevision} ref={previewFrame} className="live-preview" title="PROMPTX interactive project preview" sandbox="allow-scripts" referrerPolicy="no-referrer" srcDoc={previewDocument}/>
           {previewErrors.length > 0 && <div className="preview-errors"><b>PREVIEW CONSOLE</b>{previewErrors.map((error,index)=><article key={index}><strong>{error.message}</strong><small>{error.source || 'Generated preview'}{error.line ? ' · line ' + error.line : ''}</small></article>)}</div>}
         </div>}
