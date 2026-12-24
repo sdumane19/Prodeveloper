@@ -131,7 +131,9 @@ export default function App() {
   const [accountBusy, setAccountBusy] = useState(false);
   const [cloudBusy, setCloudBusy] = useState(false);
   const [githubConnection, setGithubConnection] = useState<{ id: string; login: string; connectedAt: string } | null>(null);
-  const [githubRepos, setGithubRepos] = useState<{ id: number; name: string; fullName: string; url: string; private: boolean; updatedAt: string }[]>([]);\n  const [githubRepoName, setGithubRepoName] = useState('');\n  const [githubBusy, setGithubBusy] = useState(false);
+  const [githubRepos, setGithubRepos] = useState<{ id: number; name: string; fullName: string; url: string; private: boolean; updatedAt: string }[]>([]);
+  const [githubRepoName, setGithubRepoName] = useState('');
+  const [githubBusy, setGithubBusy] = useState(false);
   const [tab, setTab] = useState<'build' | 'projects' | 'system'>('build');
   const [systemHealth, setSystemHealth] = useState<SystemHealth | null>(null);
   const [systemCheckedAt, setSystemCheckedAt] = useState<number | null>(null);
