@@ -428,7 +428,6 @@ async function handleAccountRoutes(req, res, url) {
   if (!isAuthConfigured()) return send(res, 503, { error: 'ACCOUNT_STORAGE_NOT_CONFIGURED', message: 'Cloud accounts are not configured yet. Set DATABASE_URL on the server.' });
   const bearerToken = readBearerToken(req);
   const mobileUser = bearerToken ? await findMobileSession(bearerToken) : null;
-  const mobileLoginPath = path === '/api/mobile/auth/login' || path === '/api/mobile/auth/register';
   if (['POST', 'PUT', 'DELETE'].includes(method) && !mobileAuthPath && !isSameOriginRequest(req) && !mobileUser) {
     return send(res, 403, { error: 'ORIGIN_REJECTED', message: 'Request origin could not be verified.' });
   }
@@ -484,7 +483,7 @@ async function handleAccountRoutes(req, res, url) {
     const user = bearerToken ? mobileUser : await findSession(token);
     return send(res, 200, { user });
   }
-  const user = await findSession(token);
+  const user = bearerToken ? mobileUser : await findSession(token);
   if (!user) return send(res, 401, { error: 'AUTH_REQUIRED', message: 'Sign in to access cloud projects.' });
   if (githubPath) {
     if (path === '/api/integrations/github/connect' && method === 'POST') {
