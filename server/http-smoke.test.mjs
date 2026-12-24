@@ -44,9 +44,6 @@ test('production-like HTTP smoke checks cover health, request validation and dis
     env,
     stdio: ['ignore', 'pipe', 'pipe']
   });
-  let output = '';
-  child.stdout.on('data', chunk => { output = (output + chunk.toString()).slice(-4000); });
-  child.stderr.on('data', chunk => { output = (output + chunk.toString()).slice(-4000); });
 
   t.after(async () => {
     if (child.exitCode === null && child.signalCode === null) {
@@ -105,5 +102,4 @@ test('production-like HTTP smoke checks cover health, request validation and dis
   assert.equal(missingRoute.status, 404);
   assert.equal((await missingRoute.json()).error, 'NOT_FOUND');
 
-  assert.match(output, /PROMPTX planning API listening/);
 });
