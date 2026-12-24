@@ -19,10 +19,13 @@ services:
       context: .
       dockerfile: Dockerfile
     restart: unless-stopped
-    env_file:
-      - .env
     environment:
       API_PORT: 8787
+      AI_PROVIDER: ${AI_PROVIDER:-openai-compatible}
+      AI_BASE_URL: ${AI_BASE_URL:-https://api.openai.com/v1}
+      AI_MODEL: ${AI_MODEL:-gpt-4.1-mini}
+      AI_API_KEY: ${AI_API_KEY:-}
+      PROMPTX_BUILD_ENABLED: "false"
       DATABASE_URL: postgresql://promptx:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in your .env file}@db:5432/promptx
       PROMPTX_DB_SSL: "false"
       PROMPTX_ALLOWED_ORIGINS: ${PROMPTX_ALLOWED_ORIGINS:-http://localhost:5173}
