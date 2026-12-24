@@ -1,11 +1,12 @@
 import 'dotenv/config';
 import http from 'node:http';
+import { runIsolatedBuild } from './build-runner.mjs';
 
 const PORT = Number(process.env.API_PORT || 8787);
 const MODEL = process.env.AI_MODEL || 'gpt-4.1-mini';
 const API_BASE = (process.env.AI_BASE_URL || 'https://api.openai.com/v1').replace(/\/$/, '');
 const API_KEY = process.env.AI_API_KEY;
-const MAX_BODY = 24_000;
+const MAX_BODY = 100_000;
 const WINDOW_MS = 60_000;
 const MAX_REQUESTS = 12;
 const hits = new Map();
@@ -189,7 +190,7 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'GET' && url.pathname === '/api/health') {
     return send(res, 200, { ok: true, service: 'promptx-planning-api', aiConfigured: Boolean(API_KEY) });
   }
-  if (req.method !== 'POST' || !['/api/plan', '/api/generate'].includes(url.pathname)) {
+  if (req.method !== 'POST' || !['/api/plan', '/api/generate', '/api/build'].includes(url.pathname)) {
     return send(res, 404, { error: 'NOT_FOUND', message: 'Route not found.' });
   }
   if (rateLimited(req)) return send(res, 429, { error: 'RATE_LIMITED', message: 'Too many requests. Please wait a minute and try again.' });
@@ -199,6 +200,11 @@ const server = http.createServer(async (req, res) => {
     const body = await readJson(req);
     const prompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
     const kind = typeof body.kind === 'string' ? body.kind.trim() : '';
+    if (url.pathname === '/api/build') {
+      if (!['2D Game', '3D Game'].includes(kind)) return send(res, 400, { error: 'INVALID_PROJECT_TYPE', message: 'The isolated runner currently supports Godot 2D and 3D game projects only.' });
+      const build = await runIsolatedBuild(body.files, kind);
+      return send(res, 200, { build });
+    }
     if (prompt.length < 12 || prompt.length > 8_000) return send(res, 400, { error: 'INVALID_PROMPT', message: 'Prompt must be between 12 and 8,000 characters.' });
     if (!['App', 'Website', '2D Game', '3D Game'].includes(kind)) return send(res, 400, { error: 'INVALID_PROJECT_TYPE', message: 'Choose a supported project type.' });
     if (url.pathname === '/api/generate') {
@@ -211,7 +217,7 @@ const server = http.createServer(async (req, res) => {
   } catch (error) {
     if (error.message === 'REQUEST_TOO_LARGE') return send(res, 413, { error: 'REQUEST_TOO_LARGE', message: 'Request is too large.' });
     if (error instanceof SyntaxError) return send(res, 400, { error: 'INVALID_JSON', message: 'Request body must be valid JSON.' });
-    const status = error.status || 502;
+    const status = error.status || (['INVALID_BUILD_FILES','UNSAFE_BUILD_PATH','DUPLICATE_BUILD_PATH','BUILD_FILE_TOO_LARGE','BUILD_OUTPUT_TOO_LARGE','GODOT_PROJECT_FILE_REQUIRED'].includes(error.message) ? 400 : 502);
     const messages = {
       AI_NOT_CONFIGURED: 'The AI provider is not configured yet. Add AI_API_KEY to your server environment.',
       AI_RATE_LIMIT: 'The AI provider is busy. Please try again shortly.',
@@ -222,9 +228,20 @@ const server = http.createServer(async (req, res) => {
       AI_UNSAFE_PATH: 'The generated project contained an unsafe file path and was rejected.',
       AI_DUPLICATE_PATH: 'The generated project contained duplicate file paths.',
       AI_FILE_TOO_LARGE: 'A generated file exceeded the allowed size.',
-      AI_OUTPUT_TOO_LARGE: 'The generated project exceeded the allowed total size.'
+      AI_OUTPUT_TOO_LARGE: 'The generated project exceeded the allowed total size.',
+      INVALID_BUILD_FILES: 'The build request did not contain a valid set of project files.',
+      UNSAFE_BUILD_PATH: 'The build request contained an unsafe file path.',
+      DUPLICATE_BUILD_PATH: 'The build request contained duplicate file paths.',
+      BUILD_FILE_TOO_LARGE: 'A project file exceeded the allowed size.',
+      BUILD_OUTPUT_TOO_LARGE: 'The project exceeded the allowed total size.',
+      GODOT_PROJECT_FILE_REQUIRED: 'The generated files must include project.godot before they can be checked.',
+      DOCKER_NOT_INSTALLED: 'Docker is not installed or is not available to the API process.',
+      DOCKER_START_FAILED: 'The isolated build container could not be started.',
+      BUILD_TIMEOUT: 'The isolated build exceeded its time limit.',
+      BUILD_RUNNER_NOT_CONFIGURED: 'Set PROMPTX_GODOT_RUNNER_IMAGE to a trusted Godot 4 runner image.',
+      BUILD_TYPE_NOT_READY: 'This project type does not have an isolated build environment yet.'
     };
-    console.error('Planning request failed:', error.message);
+    console.error('PROMPTX request failed:', error.message);
     return send(res, status, { error: error.message || 'PLAN_FAILED', message: messages[error.message] || 'Could not create the plan. Please try again.' });
   }
 });
