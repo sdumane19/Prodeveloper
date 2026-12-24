@@ -13,7 +13,7 @@ function validateFiles(files) {
   for (const file of files) {
     if (!file || typeof file.path !== 'string' || typeof file.content !== 'string') fail('INVALID_WEB_QA_FILES');
     const path = file.path;
-    if (path.length > 140 || path.startsWith('/') || path.includes('\\\\') ||
+    if (path.length > 140 || path.startsWith('/') || path.includes('\\') ||
       path.split('/').some(part => !part || part === '.' || part === '..' || part.startsWith('.')) ||
       !/^[a-zA-Z0-9_./-]+$/.test(path) ||
       path.split('/').some(part => ['node_modules', '.git', '.env', 'secret', 'secrets', 'credential', 'credentials'].includes(part.toLowerCase()))) {
