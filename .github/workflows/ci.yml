@@ -27,3 +27,6 @@ jobs:
         run: npm test
       - name: Build frontend
         run: npm run build
+
+      - name: Build API container image
+        run: docker build --pull -f Dockerfile -t promptx-api:ci .
