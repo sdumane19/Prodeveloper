@@ -271,3 +271,8 @@ The workspace can create public repositories, browse recently updated public rep
 ### GitHub sync preview
 
 Pulling a repository stores a per-project baseline containing imported file contents and Git blob SHAs. **Preview sync** reports local-only edits, GitHub-only edits, new files, and conflicts. When there are no conflicts, **Apply safe sync** pushes local-only edits in one commit and pulls the resulting remote state, including remote-only additions/edits. A first pull is required. If the branch changes after preview, the server rejects the write and asks for a fresh preview. Deletions and divergent edits are intentionally blocked rather than guessed or overwritten.
+
+
+## Focused AI file regeneration
+
+The source editor can request a replacement for one selected file without rebuilding the whole project. The request includes the approved brief and plan plus the other project files as compatibility context. The API validates the project and target path, asks the configured model for exactly one replacement, checks that the path is unchanged and the file remains within size and project validation limits, then returns a reviewable replacement. The workspace updates only that file, records a local project version when the project is saved, and clears stale QA/preview errors. Save or undo unsaved editor changes before requesting regeneration. This is a focused AI proposal, not a guarantee of correctness; review the file and rerun QA.
