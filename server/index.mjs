@@ -235,7 +235,10 @@ async function handleAccountRoutes(req, res, url) {
   }
   if (path === '/api/projects' && method === 'POST') {
     const body = await readJson(req);
-    return send(res, 201, { saved: await saveUserProject(user.id, body.project) });
+    if (!body.project || typeof body.project !== 'object' || Array.isArray(body.project)) return send(res, 400, { error: 'INVALID_PROJECT', message: 'A valid project object is required.' });
+    const project = { ...body.project };
+    delete project.cloudId;
+    return send(res, 201, { saved: await saveUserProject(user.id, project) });
   }
   const match = path.match(/^\/api\/projects\/([0-9a-f-]{36})$/i);
   if (match && method === 'PUT') {
