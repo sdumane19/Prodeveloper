@@ -4,9 +4,12 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "concurrently -k \"npm:dev:api\" \"npm:dev:web\"",
     "build": "tsc -b && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "dev:api": "node server/index.mjs",
+    "dev:web": "vite",
+    "start": "node server/index.mjs"
   },
   "dependencies": {
     "@vitejs/plugin-react": "^6.0.0",
@@ -18,6 +21,7 @@
   "devDependencies": {
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
-    "typescript": "^5.7.0"
+    "typescript": "^5.7.0",
+    "concurrently": "^9.1.2"
   }
 }
