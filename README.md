@@ -92,3 +92,21 @@ Content-Type: application/json
 ```
 
 The endpoint returns a bounded set of reviewable source files (`path`, `language`, `purpose`, and `content`). It validates relative paths, rejects hidden/secret locations, limits the response to 8 files and 60 KB total, and never executes generated code. The workspace displays the returned files for review. A separate isolated build worker and validation pipeline are available as initial foundations; native game export and publishing remain future milestones.
+
+
+## Account and cloud-storage API foundation
+
+The server includes an opt-in PostgreSQL account store. Set `DATABASE_URL` to a PostgreSQL database before starting the API; the service creates its required tables on startup. Set `PROMPTX_ALLOWED_ORIGINS` to the exact browser origin(s) allowed to make account-changing requests (comma-separated). For a local Vite workspace, use `http://localhost:5173`. If your database requires verified TLS, set `PROMPTX_DB_SSL=true` and configure the database certificate chain on the host.
+
+Available endpoints:
+- `POST /api/auth/register` — create an account with an email and a password of at least 12 characters.
+- `POST /api/auth/login` — sign in.
+- `POST /api/auth/logout` — revoke the current session.
+- `GET /api/auth/me` — read the current signed-in user.
+- `GET /api/projects` — list the signed-in user's cloud projects.
+- `POST /api/projects` — save a cloud project.
+- `PUT /api/projects/:id` and `DELETE /api/projects/:id` — update or delete an owned cloud project.
+
+Passwords are stored using Node's scrypt password hashing with unique salts. Session tokens are random, stored as SHA-256 hashes, and sent only in HttpOnly, SameSite=Strict cookies (Secure in production). Account-changing routes verify the request Origin. Project reads and writes are scoped to the authenticated user in SQL. The health endpoint reports whether database configuration is present.
+
+This is the server-side foundation only: the browser UI does not yet include sign-up/sign-in screens or automatic migration/sync of local projects. Cloud storage remains unavailable until an operator provisions PostgreSQL, configures the environment variables, and deploys the updated server. Use HTTPS in production, keep database credentials server-side, and configure a least-privilege database user.
