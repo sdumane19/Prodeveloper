@@ -159,3 +159,16 @@ The Compose stack starts PostgreSQL 17 with a persistent named volume, waits for
 This Compose setup is for local development and deployment rehearsal. It does not publish the service to the internet, configure a domain or TLS, create managed backups, or provide production-grade secret management. For a public service, use a managed PostgreSQL provider or hardened database host, HTTPS reverse proxy, protected secret store, automated backups and monitoring. Do not expose the database port publicly.
 
 CI now builds the API Docker image after the syntax checks, security tests and frontend production build. A successful image build verifies packaging only; it does not prove a live database connection or a public deployment.
+
+
+## Publish the API container to GitHub Container Registry
+
+The `.github/workflows/publish-container.yml` workflow builds and publishes the API image to GitHub Container Registry (GHCR) whenever relevant API/container files change on `main`. It also supports a manual run from the GitHub Actions tab. The workflow uses the repository-provided `GITHUB_TOKEN` with read-only repository and package-write permissions; no personal access token is required.
+
+Published image naming:
+- Latest: `ghcr.io/sdumane19/prodeveloper:latest`
+- Commit-specific: `ghcr.io/sdumane19/prodeveloper:sha-<commit>`
+
+After the first successful publish, inspect the package under the repository owner's GitHub Packages. Check its visibility and access settings before connecting an external host. Keep it private unless public distribution is intended.
+
+GHCR stores the built container image; it does not run the API. PROMPTX still needs an application host to run this image and a persistent PostgreSQL service. Configure database credentials, AI provider keys, allowed frontend origins and HTTPS on the hosting platform, never in the image or repository. The current image contains the API server, not the Vite frontend.
