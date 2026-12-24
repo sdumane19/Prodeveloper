@@ -183,3 +183,17 @@ PROMPTX now has a separate production frontend image:
 - The publishing workflow publishes the API image as `ghcr.io/sdumane19/prodeveloper` and the frontend image as `ghcr.io/sdumane19/prodeveloper-web`, each with `latest` and commit-specific tags.
 
 For local deployment on a computer with Docker Compose, configure the values in `.env.compose.example` and run `docker compose up --build -d`. Open the frontend at `http://localhost:8080`. The database remains on the internal Compose network and uses a persistent named volume. Do not expose PostgreSQL publicly. This setup is a deployment package; it is not a hosted public service until deployed to an always-on host with persistent storage, HTTPS and production secrets.
+
+
+## Production Compose deployment (single server)
+
+The repository includes `compose.production.yaml` for a single Linux host with Docker Compose. It runs the published API and web images with PostgreSQL on a private internal network. PostgreSQL has a persistent named volume and is not published to the host. The web container binds only to `127.0.0.1:8080`, so place a host-level HTTPS reverse proxy (for example, Caddy or Nginx) in front of it.
+
+1. Provision a Linux server with Docker Engine and the Docker Compose plugin. Configure firewall rules to allow SSH and HTTPS only; do not expose ports 5432 or 8787.
+2. Clone this repository on the server and copy `.env.production.example` to `.env.production`. Set a unique, long URL-safe database password and the exact public HTTPS origin. Keep this file private.
+3. Choose a published immutable image tag from GitHub Container Registry (for example, `sha-1610b46`) and set `PROMPTX_IMAGE_TAG` to that tag. The GHCR packages must be public or the server must authenticate to GHCR.
+4. Start the stack with `docker compose --env-file .env.production -f compose.production.yaml up -d`.
+5. Configure the host HTTPS reverse proxy to forward to `http://127.0.0.1:8080`, preserving the original host and HTTPS scheme. Set the allowed origin to the exact public origin, such as `https://promptx.example`.
+6. Verify `https://your-domain.example/api/health` reports database connectivity and account storage connected. Test account registration, sign-in, project sync, container restarts, and a database backup/restore before inviting users.
+
+The Compose database volume persists across container recreation but is not a backup. Schedule encrypted off-host PostgreSQL backups and test restores. Store `.env.production` securely, rotate credentials if exposed, and never commit real secrets. For higher availability, use managed PostgreSQL with verified TLS and a dedicated production secrets manager. This template is a deployment recipe, not a hosted service; no cloud server or domain has been provisioned by this repository.
