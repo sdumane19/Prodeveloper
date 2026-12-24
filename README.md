@@ -2,43 +2,59 @@
 
 **Imagine it. Prompt it. Build it.**
 
-PROMPTX AI is a cross-platform AI app, website and game development workspace. This first milestone is the frontend foundation; it does not yet include a connected AI code-generation service or isolated build runner.
+PROMPTX AI is a cross-platform AI app, website and game development workspace. This repository now includes the React workspace and a first server-side AI planning API.
 
-## Included
+## Current capabilities
 - Responsive React + TypeScript workspace
 - App, website, 2D game and 3D game project types
-- Prompt-based project brief creation
-- Starter prompts and project dashboard
-- Product roadmap
+- AI project planning endpoint (server-side provider key)
+- Structured plans with features, architecture, milestones and risks
+- Basic request validation, body-size limits, rate limiting and provider timeout
+- Vite development proxy to the API
+
+## Requirements
+Node.js 20.19+ or 22.12+.
+
+## Configure the AI provider
+Copy `.env.example` to `.env` and set `AI_API_KEY`. The default endpoint is OpenAI-compatible Chat Completions. You may set `AI_BASE_URL` and `AI_MODEL` for a compatible provider.
+
+**Important:** Keep `AI_API_KEY` on the server. Never place it in a `VITE_*` variable or commit your real `.env` file.
 
 ## Run locally
-Requirements: Node.js 20.19+ or 22.12+.
-
 ```bash
 npm install
 npm run dev
 ```
+The Vite app runs at http://localhost:5173 and proxies `/api` requests to the planning API at http://localhost:8787.
 
-Production build:
-
+Production frontend build:
 ```bash
 npm run build
 ```
 
-## Planned milestones
-1. Workspace frontend
-2. Authentication and persistent projects
-3. AI planning and validated project specifications
-4. Code generation with file diffs
-5. Isolated build/test workers
-6. Live preview and automated QA/repair
-7. GitHub sync
-8. Export and publishing
+Run the API alone:
+```bash
+npm run start
+```
 
-## Security
-Keep AI provider keys on the server. Treat generated code as untrusted and run it only in isolated, resource-limited environments. Never execute arbitrary generated code on the API server.
+## API
+- `GET /api/health` — reports service status and whether an AI key is configured.
+- `POST /api/plan` — accepts JSON: `{ "kind": "3D Game", "prompt": "..." }`; returns a structured project plan.
 
-## Current limitations
-Project briefs are local to the browser session. AI planning, code generation, live builds, database persistence and publishing are not connected yet.
+## Architecture
+- `src/` — React workspace
+- `server/index.mjs` — server-side planning API
+- AI provider secrets remain on the server
 
-Proprietary — all rights reserved.
+## Safety and execution boundary
+The planning service produces a plan; it does not execute generated code. Generated code must be treated as untrusted. The next build-runner milestone must use isolated, resource-limited containers or a managed sandbox, with network and filesystem restrictions. Never execute arbitrary generated code inside this API server.
+
+## Roadmap
+1. Workspace and project planning API
+2. Persistent accounts and project storage
+3. Code generation with reviewable file diffs
+4. Isolated build/test workers
+5. Live preview and automated QA/repair
+6. GitHub sync, export and publishing
+
+PROMPTX AI is a developing product foundation. It does not yet generate full applications or commercial-scale games automatically.
