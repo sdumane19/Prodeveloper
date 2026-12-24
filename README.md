@@ -276,3 +276,8 @@ Pulling a repository stores a per-project baseline containing imported file cont
 ## Focused AI file regeneration
 
 The source editor can request a replacement for one selected file without rebuilding the whole project. The request includes the approved brief and plan plus the other project files as compatibility context. The API validates the project and target path, asks the configured model for exactly one replacement, checks that the path is unchanged and the file remains within size and project validation limits, then returns a reviewable replacement. The workspace updates only that file, records a local project version when the project is saved, and clears stale QA/preview errors. Save or undo unsaved editor changes before requesting regeneration. This is a focused AI proposal, not a guarantee of correctness; review the file and rerun QA.
+
+
+## Live multi-stage generation progress
+
+The code-generation API starts a short-lived background job and returns a random job ID. The workspace polls a read-only job-status endpoint and displays progress for manifest planning, each sequential generation stage, and final validation. Job status and completed source are held in API-process memory for up to 30 minutes after the last update; a server restart or routing a poll to another API replica can lose the job. This first version therefore expects a single API process or sticky routing and is not a durable distributed queue. The API caps concurrent in-memory generation jobs and does not expose provider tokens or intermediate source files. Progress updates occur at stage boundaries, not token-by-token.
