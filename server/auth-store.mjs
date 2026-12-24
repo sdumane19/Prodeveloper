@@ -184,3 +184,21 @@ export function isSameOriginRequest(req) {
     return false;
   }
 }
+
+
+export async function checkAuthStore() {
+  if (!pool) return { configured: false, connected: false };
+  try {
+    await pool.query('SELECT 1');
+    return { configured: true, connected: true };
+  } catch {
+    return { configured: true, connected: false };
+  }
+}
+
+export async function closeAuthStore() {
+  if (!pool) return;
+  const current = pool;
+  pool = undefined;
+  await current.end();
+}
