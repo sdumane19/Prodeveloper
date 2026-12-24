@@ -772,8 +772,13 @@ export default function App() {
       <div className="platform-note"><Layers3 size={16}/><span>Apps · Websites · Games</span></div>
       <div className="sidebar-bottom"><div className="capacity"><div><span>BUILD PIPELINE</span><Activity size={14}/></div><b>AI planning online</b><small>Code generation available</small></div><button className="account account-button" onClick={() => setAccountOpen(true)}><div>{accountUser ? accountUser.email.slice(0,1).toUpperCase() : "PX"}</div><span><b>{accountUser ? accountUser.email : "My account"}</b><small>{accountUser ? "Cloud account" : "Local workspace · Sign in"}</small></span></button></div>
     </aside>
+    <nav className="mobile-nav" aria-label="Main navigation">
+      <button className={tab === 'build' ? 'mobile-nav-item active' : 'mobile-nav-item'} aria-current={tab === 'build' ? 'page' : undefined} onClick={() => setTab('build')}><WandSparkles size={19}/><span>Build</span></button>
+      <button className={tab === 'projects' ? 'mobile-nav-item active' : 'mobile-nav-item'} aria-current={tab === 'projects' ? 'page' : undefined} onClick={() => setTab('projects')}><FolderKanban size={19}/><span>Projects</span><small>{projects.length}</small></button>
+      <button className={tab === 'system' ? 'mobile-nav-item active' : 'mobile-nav-item'} aria-current={tab === 'system' ? 'page' : undefined} onClick={() => { setTab('system'); void refreshSystemHealth(); }}><Activity size={19}/><span>Status</span></button>
+    </nav>
     <main className="main">
-      <header className="topbar"><div><span>Workspace</span><i>/</i><b>{tab === 'build' ? 'New build' : tab === 'projects' ? 'My projects' : 'System status'}</b></div><div className="system"><span className="online-dot"/> Planning API ready <div className="avatar">PX</div></div></header>
+      <header className="topbar"><div><span>Workspace</span><i>/</i><b>{tab === 'build' ? 'New build' : tab === 'projects' ? 'My projects' : 'System status'}</b></div><div className="system"><span className="online-dot"/> <span className="system-label">Planning API ready</span><button className="topbar-account" onClick={() => setAccountOpen(true)} aria-label="Open account">Account</button><div className="avatar">PX</div></div></header>
       {tab === 'build' ? <section className="content">
         {plan && <div className="save-project-bar"><span><Save size={14}/> {activeProjectId ? 'Project workspace' : 'Unsaved workspace'} · auto-saved locally</span><button onClick={saveCurrentProject} disabled={!activeProjectId}><Save size={14}/> Save snapshot</button></div>}
         <div className="eyebrow"><span/> AI DEVELOPMENT WORKSPACE <em>PLANNING ENGINE</em></div>
