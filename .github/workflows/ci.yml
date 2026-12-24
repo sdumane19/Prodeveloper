@@ -9,6 +9,20 @@ on:
 jobs:
   validate:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: promptx
+          POSTGRES_PASSWORD: promptx_ci_password
+          POSTGRES_DB: promptx_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U promptx -d promptx_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -23,7 +37,10 @@ jobs:
           node --check server/index.mjs
           node --check server/build-runner.mjs
           node --check server/auth-store.mjs
-      - name: Run server security tests
+      - name: Run server security and PostgreSQL integration tests
+        env:
+          DATABASE_URL: postgresql://promptx:promptx_ci_password@localhost:5432/promptx_ci
+          PROMPTX_DB_SSL: 'false'
         run: npm test
       - name: Build frontend
         run: npm run build
