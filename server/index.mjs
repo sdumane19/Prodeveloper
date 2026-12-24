@@ -404,7 +404,7 @@ async function handleAccountRoutes(req, res, url) {
         const content = Buffer.from(blob.content.replace(/\\s/g, ''), 'base64').toString('utf8');
         const extension = item.path.split('.').pop().toLowerCase();
         const language = ({ js: 'javascript', ts: 'typescript', tsx: 'typescript', jsx: 'javascript', html: 'html', css: 'css', json: 'json', gd: 'gdscript', tscn: 'godot-scene', godot: 'godot-project', md: 'markdown', mjs: 'javascript', py: 'python' })[extension] || 'text';
-        files.push({ path: item.path, language, purpose: 'Imported from GitHub', content });
+        files.push({ path: item.path, language, purpose: 'Imported from GitHub', content, sha: item.sha });
       }
       return send(res, 200, { repository: fullName, branch: repoData.default_branch, files, count: files.length });
     }
