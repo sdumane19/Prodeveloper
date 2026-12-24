@@ -353,3 +353,10 @@ The Android and iOS project folders have not yet been generated or device-tested
 ## Milestone 26 — Native secure authentication
 
 PROMPTX now includes a Capacitor 8-compatible secure-storage adapter for native Android/iOS sessions. Native sign-in and registration use the dedicated mobile auth endpoints, store bearer tokens through the native secure-storage plugin (Android Keystore-backed encryption and iOS Keychain), attach bearer authorization to API requests, and revoke/remove the session on sign-out. Browser authentication remains cookie-based and does not use the plugin's browser storage fallback. See [Capacitor setup](docs/CAPACITOR_SETUP.md) for installation, Android backup exclusions and required device verification. Native shells are not yet built or device-verified.
+
+
+## M28 — Mobile workspace navigation
+
+The responsive mobile workspace now uses a dedicated bottom navigation bar for Build, Projects, and System status. The desktop sidebar remains the desktop navigation. On small screens, the account action is available in the top bar, the navigation respects device safe-area insets, and the main workspace reserves space so the bottom bar does not cover content.
+
+Validation: run `npm run build` and `npm run test:e2e`, then verify navigation, account access, project counts, keyboard behavior, and safe-area spacing on real Android and iPhone devices. This UI update does not itself generate native app binaries.
