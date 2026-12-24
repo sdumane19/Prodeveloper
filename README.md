@@ -234,3 +234,8 @@ The workspace includes a read-only **System status** view. It calls the existing
 ## Interactive web preview (restricted browser runtime)
 
 The workspace can run generated local HTML/CSS/JavaScript inside an opaque-origin iframe sandbox with scripts enabled but without same-origin access, network connections, external scripts, forms, embedded frames, or top-level navigation. Local classic JavaScript files referenced by script tags are inlined for the preview; module scripts and remote scripts are omitted. Runtime errors and unhandled promise rejections are reported in a small preview console, and users can refresh the frame to reset the preview. This is a development convenience, not a hardened multi-tenant execution service: do not treat browser sandboxing as a substitute for server-side isolation, and do not place secrets or sensitive data in generated preview projects. Some applications that require APIs, module bundlers, backend services, external assets or package installation will not work in this preview.
+
+
+## Project source editor
+
+Generated projects include an in-workspace source editor with a file explorer, editable source text, a bounded 50-step undo history, and explicit save. Saving edits updates the active local project and records a version-history snapshot when the project is already saved. Changes to generated HTML/CSS/JavaScript feed the restricted browser preview; edits to Godot files can be sent through the isolated build checks. This first editor is a lightweight text editor: syntax highlighting, language services, multi-file search, collaborative editing and cloud autosave are not included yet. Use project backup/export to keep an independent copy of important work.
