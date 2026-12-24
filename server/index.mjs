@@ -370,6 +370,56 @@ async function handleAccountRoutes(req, res, url) {
       }
       return send(res, 200, { published, repository: fullName, branch, url: repoData.html_url + '/tree/' + encodeURIComponent(branch) });
     }
+    if (path === '/api/integrations/github/repositories/sync' && method === 'POST') {
+      const body = await readJson(req);
+      const fullName = typeof body.fullName === 'string' ? body.fullName.trim() : '';
+      const branch = typeof body.branch === 'string' ? body.branch.trim() : '';
+      const expectedHeadSha = typeof body.expectedHeadSha === 'string' ? body.expectedHeadSha : '';
+      const files = Array.isArray(body.files) ? body.files : [];
+      if (!/^[A-Za-z0-9_.-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/.test(fullName) || !/^[A-Za-z0-9._/-]{1,100}$/.test(branch) || !/^[a-f0-9]{40}$/i.test(expectedHeadSha)) return send(res, 400, { error: 'INVALID_SYNC_TARGET', message: 'The sync target is invalid. Refresh the preview and try again.' });
+      if (!files.length || files.length > 8) return send(res, 400, { error: 'INVALID_SYNC_FILES', message: 'Sync must contain between 1 and 8 changed files.' });
+      let totalSize = 0;
+      const seen = new Set();
+      for (const file of files) {
+        if (!file || typeof file.path !== 'string' || typeof file.content !== 'string' || file.content.length > 16000 || !/^[a-zA-Z0-9_./-]{1,140}$/.test(file.path) || file.path.startsWith('/') || file.path.split('/').some(part => !part || part === '.' || part === '..' || part.startsWith('.') || ['node_modules','secret','secrets','credential','credentials'].includes(part.toLowerCase())) || !/^[a-zA-Z0-9_.-]+$/.test(file.path.split('/').pop().split('.').pop()) || seen.has(file.path) || (file.expectedSha !== null && (typeof file.expectedSha !== 'string' || !/^[a-f0-9]{40}$/i.test(file.expectedSha)))) return send(res, 400, { error: 'INVALID_SYNC_FILE', message: 'A changed file has an unsafe path or invalid content.' });
+        seen.add(file.path); totalSize += Buffer.byteLength(file.content, 'utf8');
+      }
+      if (totalSize > 60000) return send(res, 413, { error: 'SYNC_TOO_LARGE', message: 'Changed files must total 60 KB or less.' });
+      const accessToken = await getGitHubToken(user.id);
+      const connection = await getGitHubConnection(user.id);
+      if (!accessToken || !connection) return send(res, 409, { error: 'GITHUB_NOT_CONNECTED', message: 'Connect GitHub first.' });
+      const [owner, repository] = fullName.split('/');
+      if (owner.toLowerCase() !== connection.login.toLowerCase()) return send(res, 403, { error: 'REPOSITORY_OWNER_MISMATCH', message: 'You can sync only repositories owned by your connected GitHub account.' });
+      const headers = { authorization: 'Bearer ' + accessToken, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', 'user-agent': 'PROMPTX-AI' };
+      const repoResponse = await fetch('https://api.github.com/repos/' + encodeURIComponent(owner) + '/' + encodeURIComponent(repository), { headers });
+      if (!repoResponse.ok) return send(res, repoResponse.status === 404 ? 404 : 502, { error: 'GITHUB_REPOSITORY_UNAVAILABLE', message: 'The selected GitHub repository could not be accessed.' });
+      const repoData = await repoResponse.json();
+      if (repoData.private || repoData.archived || repoData.disabled || repoData.owner?.login?.toLowerCase() !== connection.login.toLowerCase() || repoData.default_branch !== branch) return send(res, 403, { error: 'SYNC_TARGET_REJECTED', message: 'The repository or branch is no longer eligible for syncing.' });
+      const refUrl = 'https://api.github.com/repos/' + encodeURIComponent(owner) + '/' + encodeURIComponent(repository) + '/git/ref/heads/' + encodeURIComponent(branch);
+      const refResponse = await fetch(refUrl, { headers });
+      if (!refResponse.ok) return send(res, 502, { error: 'GITHUB_REF_UNAVAILABLE', message: 'GitHub could not read the current branch revision.' });
+      const refData = await refResponse.json();
+      if (refData.object?.sha !== expectedHeadSha) return send(res, 409, { error: 'SYNC_REVISION_CHANGED', message: 'GitHub changed after this preview. Refresh the preview before applying sync.' });
+      const commitResponse = await fetch('https://api.github.com/repos/' + encodeURIComponent(owner) + '/' + encodeURIComponent(repository) + '/git/commits/' + encodeURIComponent(expectedHeadSha), { headers });
+      if (!commitResponse.ok) return send(res, 502, { error: 'GITHUB_COMMIT_UNAVAILABLE', message: 'GitHub could not read the current commit.' });
+      const parentCommit = await commitResponse.json();
+      const treeEntries = [];
+      for (const file of files) {
+        const blobResponse = await fetch('https://api.github.com/repos/' + encodeURIComponent(owner) + '/' + encodeURIComponent(repository) + '/git/blobs', { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify({ content: file.content, encoding: 'utf-8' }) });
+        if (!blobResponse.ok) return send(res, 502, { error: 'GITHUB_BLOB_CREATE_FAILED', message: 'GitHub could not stage a changed file.' });
+        const blob = await blobResponse.json();
+        treeEntries.push({ path: file.path, mode: '100644', type: 'blob', sha: blob.sha });
+      }
+      const treeResponse = await fetch('https://api.github.com/repos/' + encodeURIComponent(owner) + '/' + encodeURIComponent(repository) + '/git/trees', { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify({ base_tree: parentCommit.tree.sha, tree: treeEntries }) });
+      if (!treeResponse.ok) return send(res, 502, { error: 'GITHUB_TREE_CREATE_FAILED', message: 'GitHub could not assemble the sync commit.' });
+      const tree = await treeResponse.json();
+      const newCommitResponse = await fetch('https://api.github.com/repos/' + encodeURIComponent(owner) + '/' + encodeURIComponent(repository) + '/git/commits', { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify({ message: 'PROMPTX: sync project source', tree: tree.sha, parents: [expectedHeadSha] }) });
+      if (!newCommitResponse.ok) return send(res, 502, { error: 'GITHUB_COMMIT_CREATE_FAILED', message: 'GitHub could not create the sync commit.' });
+      const newCommit = await newCommitResponse.json();
+      const updateRef = await fetch(refUrl, { method: 'PATCH', headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify({ sha: newCommit.sha, force: false }) });
+      if (!updateRef.ok) return send(res, 409, { error: 'GITHUB_REF_UPDATE_FAILED', message: 'GitHub branch changed while applying sync. Refresh the preview before trying again.' });
+      return send(res, 200, { synced: files.length, repository: fullName, branch, commitSha: newCommit.sha });
+    }
     if (path === '/api/integrations/github/repositories/pull' && method === 'POST') {
       const body = await readJson(req);
       const fullName = typeof body.fullName === 'string' ? body.fullName.trim() : '';
@@ -406,7 +456,10 @@ async function handleAccountRoutes(req, res, url) {
         const language = ({ js: 'javascript', ts: 'typescript', tsx: 'typescript', jsx: 'javascript', html: 'html', css: 'css', json: 'json', gd: 'gdscript', tscn: 'godot-scene', godot: 'godot-project', md: 'markdown', mjs: 'javascript', py: 'python' })[extension] || 'text';
         files.push({ path: item.path, language, purpose: 'Imported from GitHub', content, sha: item.sha });
       }
-      return send(res, 200, { repository: fullName, branch: repoData.default_branch, files, count: files.length });
+      const refResponse = await fetch('https://api.github.com/repos/' + encodeURIComponent(owner) + '/' + encodeURIComponent(repository) + '/git/ref/heads/' + encodeURIComponent(repoData.default_branch), { headers });
+      if (!refResponse.ok) return send(res, 502, { error: 'GITHUB_REF_UNAVAILABLE', message: 'GitHub could not identify the current branch revision.' });
+      const refData = await refResponse.json();
+      return send(res, 200, { repository: fullName, branch: repoData.default_branch, headSha: refData.object?.sha, files, count: files.length });
     }
     return send(res, 404, { error: 'NOT_FOUND', message: 'GitHub integration route not found.' });
   }
