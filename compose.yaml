@@ -1,0 +1,36 @@
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: promptx
+      POSTGRES_USER: promptx
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in your .env file}
+    volumes:
+      - promptx_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U promptx -d promptx"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      API_PORT: 8787
+      DATABASE_URL: postgresql://promptx:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in your .env file}@db:5432/promptx
+      PROMPTX_DB_SSL: "false"
+      PROMPTX_ALLOWED_ORIGINS: ${PROMPTX_ALLOWED_ORIGINS:-http://localhost:5173}
+    ports:
+      - "8787:8787"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  promptx_postgres_data:
