@@ -14,6 +14,7 @@ type Plan = {
 };
 type Project = { id: number; name: string; kind: BuildType; prompt: string; status: string };
 type GeneratedFile = { path: string; language: string; purpose: string; content: string };
+type BuildResult = { status: 'passed' | 'failed'; engine: string; exitCode: number; output: string };
 
 const starters = [
   { title: 'Mobile app', icon: Smartphone, prompt: 'Build a mobile app with user accounts, a clean dashboard and useful everyday tools.' },
@@ -32,6 +33,8 @@ export default function App() {
   const [plan, setPlan] = useState<Plan | null>(null);
   const [generatedFiles, setGeneratedFiles] = useState<GeneratedFile[]>([]);
   const [generating, setGenerating] = useState(false);
+  const [building, setBuilding] = useState(false);
+  const [buildResult, setBuildResult] = useState<BuildResult | null>(null);
   const name = useMemo(() => prompt.trim().split(/\s+/).slice(0, 4).join(' ') || 'New project', [prompt]);
 
   async function createProject() {
@@ -84,6 +87,29 @@ export default function App() {
     }
   }
 
+
+  async function buildProject() {
+    if (!generatedFiles.length) return;
+    setBuilding(true);
+    setBuildResult(null);
+    setNotice('');
+    try {
+      const response = await fetch('/api/build', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ kind, files: generatedFiles })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || 'The isolated build could not start.');
+      setBuildResult(data.build as BuildResult);
+      setNotice(data.build.status === 'passed' ? 'Godot project validation passed.' : 'The project needs fixes. Review the build output below.');
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'Could not reach the isolated build runner.');
+    } finally {
+      setBuilding(false);
+    }
+  }
+
   return <div className="app-shell">
     <aside className="sidebar">
       <div className="brand"><div className="brand-icon"><Command size={18}/></div><span>PROMPTX <b>AI</b></span></div>
@@ -125,6 +151,14 @@ export default function App() {
             <summary><code>{file.path}</code><span>{file.language}</span></summary>
             <p>{file.purpose}</p><pre><code>{file.content}</code></pre>
           </details>)}
+        </div>}
+        {generatedFiles.length > 0 && (kind === '2D Game' || kind === '3D Game') && <div className="build-runner-panel">
+          <div><div className="eyebrow"><span/> MILESTONE 4 · ISOLATED BUILD RUNNER</div><h2>Validate this Godot project.</h2><p>Runs in a separate Docker container with no network, limited CPU and memory, and a temporary project folder.</p></div>
+          <button className="primary" onClick={buildProject} disabled={building}><Rocket size={15}/> {building ? 'Building safely...' : 'Run isolated build check'}</button>
+        </div>}
+        {buildResult && <div className={buildResult.status === 'passed' ? 'build-result passed' : 'build-result failed'}>
+          <div><b>{buildResult.status === 'passed' ? 'BUILD CHECK PASSED' : 'BUILD CHECK FAILED'}</b><span>{buildResult.engine} · exit code {buildResult.exitCode}</span></div>
+          <pre>{buildResult.output}</pre>
         </div>}
         <div className="section-heading"><b>START WITH A TEMPLATE</b><span>Choose a direction</span></div>
         <div className="starter-grid">{starters.map(item => <button className="starter" key={item.title} onClick={() => setPrompt(item.prompt)}><div><item.icon size={18}/></div><span><b>{item.title}</b><small>{item.prompt}</small></span><ChevronRight size={16}/></button>)}</div>
