@@ -129,7 +129,8 @@ export default function App() {
   const [accountEmail, setAccountEmail] = useState('');
   const [accountPassword, setAccountPassword] = useState('');
   const [accountBusy, setAccountBusy] = useState(false);
-  const [cloudBusy, setCloudBusy] = useState(false);\n  const [githubConnection, setGithubConnection] = useState<{ id: string; login: string; connectedAt: string } | null>(null);\n  const [githubRepos, setGithubRepos] = useState<{ id: number; name: string; fullName: string; url: string; private: boolean; updatedAt: string }[]>([]);\n  const [githubRepoName, setGithubRepoName] = useState('');\n  const [githubBusy, setGithubBusy] = useState(false);
+  const [cloudBusy, setCloudBusy] = useState(false);
+  const [githubConnection, setGithubConnection] = useState<{ id: string; login: string; connectedAt: string } | null>(null);\n  const [githubRepos, setGithubRepos] = useState<{ id: number; name: string; fullName: string; url: string; private: boolean; updatedAt: string }[]>([]);\n  const [githubRepoName, setGithubRepoName] = useState('');\n  const [githubBusy, setGithubBusy] = useState(false);
   const [tab, setTab] = useState<'build' | 'projects' | 'system'>('build');
   const [systemHealth, setSystemHealth] = useState<SystemHealth | null>(null);
   const [systemCheckedAt, setSystemCheckedAt] = useState<number | null>(null);
@@ -207,6 +208,61 @@ export default function App() {
   useEffect(() => {
     fetch('/api/auth/me', { credentials: 'same-origin' }).then(response => response.ok ? response.json() : null).then(data => { if (data?.user) setAccountUser(data.user as AccountUser); }).catch(() => {});
   }, []);
+
+  useEffect(() => {
+    if (!accountUser) { setGithubConnection(null); setGithubRepos([]); return; }
+    fetch('/api/integrations/github/status', { credentials: 'same-origin' }).then(r => r.ok ? r.json() : null).then(data => { if (data) setGithubConnection(data.connection || null); }).catch(() => {});
+  }, [accountUser]);
+
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('github') === 'connected') {
+      setNotice('GitHub connected successfully.');
+      window.history.replaceState({}, '', window.location.pathname);
+    }
+  }, []);
+
+  async function connectGitHub() {
+    if (!accountUser) { setNotice('Sign in to PROMPTX before connecting GitHub.'); setAccountOpen(true); return; }
+    setGithubBusy(true);
+    try {
+      const response = await fetch('/api/integrations/github/connect', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: '{}' });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || 'GitHub connection is unavailable.');
+      window.location.assign(data.authorizationUrl);
+    } catch (error) { setNotice(error instanceof Error ? error.message : 'Could not start GitHub connection.'); setGithubBusy(false); }
+  }
+
+  async function loadGitHubRepositories() {
+    setGithubBusy(true);
+    try {
+      const response = await fetch('/api/integrations/github/repositories', { credentials: 'same-origin' });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || 'Could not load repositories.');
+      setGithubRepos(data.repositories || []);
+    } catch (error) { setNotice(error instanceof Error ? error.message : 'Could not load repositories.'); }
+    finally { setGithubBusy(false); }
+  }
+
+  async function createGitHubRepository() {
+    setGithubBusy(true);
+    try {
+      const response = await fetch('/api/integrations/github/repositories/create', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: githubRepoName }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || 'Could not create repository.');
+      setGithubRepoName(''); setNotice('Created ' + data.repository.fullName + ' on GitHub.');
+      await loadGitHubRepositories();
+    } catch (error) { setNotice(error instanceof Error ? error.message : 'Could not create repository.'); setGithubBusy(false); }
+  }
+
+  async function disconnectGitHub() {
+    setGithubBusy(true);
+    try {
+      const response = await fetch('/api/integrations/github/disconnect', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: '{}' });
+      if (!response.ok) throw new Error('Could not disconnect GitHub.');
+      setGithubConnection(null); setGithubRepos([]); setNotice('GitHub disconnected.');
+    } catch (error) { setNotice(error instanceof Error ? error.message : 'Could not disconnect GitHub.'); }
+    finally { setGithubBusy(false); }
+  }
 
   function storeProject(project: Project, label: string, addVersion = true) {
     setProjects(current => {
