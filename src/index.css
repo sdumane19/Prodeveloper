@@ -44,3 +44,17 @@
 .github-sync-preview ul{margin:0;padding-left:18px;color:#f0bd8b;font-size:11px;overflow-wrap:anywhere}
 .github-sync-preview button{justify-self:start;padding:8px 11px;border:1px solid #34504d;border-radius:7px;background:#142522;color:#b6d0c8;font-size:11px;cursor:pointer}
 .github-sync-preview button:first-of-type{background:#a8f1dc;color:#09211d;border-color:#a8f1dc}
+
+/* AI generation quality report */
+.generation-report{margin:18px 0;padding:18px 20px;border:1px solid #2b3b42;border-radius:16px;background:linear-gradient(145deg,rgba(21,34,39,.94),rgba(13,20,24,.96));}
+.generation-report-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:14px;}
+.generation-report-heading strong{display:block;margin-top:7px;color:#e5efef;font-size:14px;}
+.generation-report-heading>span{border:1px solid #527a78;border-radius:999px;padding:5px 9px;color:#9ce9df;font-size:10px;letter-spacing:.12em;}
+.generation-report-checks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px 16px;}
+.generation-report-checks>div{display:flex;align-items:center;gap:8px;min-width:0;color:#d9e5e5;font-size:12px;}
+.generation-report-checks small{margin-left:auto;color:#8b9ca2;font-size:10px;white-space:nowrap;}
+.generation-check{display:inline-flex;width:18px;height:18px;align-items:center;justify-content:center;border-radius:50%;font-weight:700;}
+.generation-check.passed{background:rgba(75,190,157,.14);color:#7de4d8;}
+.generation-check.recommended{background:rgba(212,175,55,.12);color:#d4af37;}
+.generation-report>p{margin:14px 0 0;color:#8b9ca2;font-size:11px;line-height:1.6;}
+@media(max-width:640px){.generation-report-checks{grid-template-columns:1fr;}}
