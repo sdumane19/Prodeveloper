@@ -229,3 +229,8 @@ The restore verification intentionally restores into a temporary database and re
 ## System status dashboard
 
 The workspace includes a read-only **System status** view. It calls the existing `GET /api/health` endpoint on demand and displays API readiness, PostgreSQL account-storage configuration/connectivity, AI provider key presence, and the isolated Godot build-runner feature flag. It does not expose secret values, perform administrative actions, restart services, or provide CPU/memory/disk metrics. A successful health response confirms only the checks implemented by the API; it is not a substitute for host monitoring, uptime alerting, or production observability.
+
+
+## Interactive web preview (restricted browser runtime)
+
+The workspace can run generated local HTML/CSS/JavaScript inside an opaque-origin iframe sandbox with scripts enabled but without same-origin access, network connections, external scripts, forms, embedded frames, or top-level navigation. Local classic JavaScript files referenced by script tags are inlined for the preview; module scripts and remote scripts are omitted. Runtime errors and unhandled promise rejections are reported in a small preview console, and users can refresh the frame to reset the preview. This is a development convenience, not a hardened multi-tenant execution service: do not treat browser sandboxing as a substitute for server-side isolation, and do not place secrets or sensitive data in generated preview projects. Some applications that require APIs, module bundlers, backend services, external assets or package installation will not work in this preview.
