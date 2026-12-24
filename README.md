@@ -9,7 +9,9 @@ PROMPTX AI is a cross-platform AI app, website and game development workspace. T
 - App, website, 2D game and 3D game project types
 - AI project planning endpoint (server-side provider key)
 - Structured plans with features, architecture, milestones and risks
-- Basic request validation, body-size limits, rate limiting and provider timeout
+- AI source generation with reviewable project files
+- Opt-in isolated Godot 4 validation runner using Docker
+- Basic request validation, body-size limits, rate limiting and provider timeouts
 - Vite development proxy to the API
 
 ## Requirements
@@ -55,7 +57,7 @@ The runner currently supports Godot 2D/3D projects only. Each check uses a tempo
 - AI provider secrets remain on the server
 
 ## Safety and execution boundary
-The planning service produces a plan; it does not execute generated code. Generated code must be treated as untrusted. The next build-runner milestone must use isolated, resource-limited containers or a managed sandbox, with network and filesystem restrictions. Never execute arbitrary generated code inside this API server.
+The planning and generation services treat user briefs and generated files as untrusted. Generated project code is never executed inside the API process. The opt-in Godot runner checks projects in a separate resource-limited Docker container with networking disabled and a temporary workspace. This is an initial development safeguard, not a guarantee against every container escape; public production workloads need a dedicated isolated worker host and further hardening.
 
 ## Roadmap
 1. Workspace and project planning API
