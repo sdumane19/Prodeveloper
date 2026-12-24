@@ -38,6 +38,7 @@ jobs:
           node --check server/build-runner.mjs
           node --check server/auth-store.mjs
           node --check server/github-store.mjs
+          node --check server/web-qa.mjs
           node --check server/auth-store.integration.test.mjs
       - name: Run server security and PostgreSQL integration tests
         env:
