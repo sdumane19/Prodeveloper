@@ -14,7 +14,7 @@ type Plan = {
 };
 type Project = { id: number; name: string; kind: BuildType; prompt: string; status: string };
 type GeneratedFile = { path: string; language: string; purpose: string; content: string };
-type BuildResult = { status: 'passed' | 'failed'; engine: string; exitCode: number; output: string };
+type BuildResult = { status: 'passed' | 'failed'; engine: string; exitCode: number; durationMs: number; checks: { name: string; status: 'passed' | 'failed' | 'skipped'; details: string }[]; output: string };
 
 const starters = [
   { title: 'Mobile app', icon: Smartphone, prompt: 'Build a mobile app with user accounts, a clean dashboard and useful everyday tools.' },
