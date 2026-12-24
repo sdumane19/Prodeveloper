@@ -330,3 +330,10 @@ The repository now has a tagged **PROMPTX Release Gate** workflow. It reruns ser
 See [the final release checklist](docs/RELEASE_CHECKLIST.md) for the human-controlled live-host requirements and [the production runbook](docs/PRODUCTION_RUNBOOK.md) for deployment, health checks, backups and rollback.
 
 This is release automation and launch preparation, not a claim of a live public deployment. A production host, DNS/TLS, production secrets, a real AI provider, and live user-journey/restore checks still need to be configured and verified by the account owner.
+
+
+### Milestone 22 — Installable mobile web foundation (PWA)
+
+The frontend now includes a web-app manifest, PROMPTX SVG icon, mobile web-app metadata and a production-only service-worker registration. The service worker caches the application shell and fingerprinted frontend assets, and provides an offline navigation fallback. It deliberately does not intercept or cache API traffic, account responses, project data, generated code or credentials. Offline mode is therefore limited to loading the shell; server-backed features still require a connection. See `docs/MOBILE_APP_FOUNDATION.md` for the install and verification checklist.
+
+This milestone is a PWA foundation, not native Android/iOS packaging. Capacitor wrappers, platform-ready raster icon sets, native signing, device testing and store release configuration remain future work.
