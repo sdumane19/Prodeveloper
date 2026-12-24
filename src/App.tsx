@@ -456,10 +456,33 @@ export default function App() {
     storeProject({ ...project, name: nextName.trim() }, 'Project renamed', false);
   }
 
-  function deleteProject(project: Project) {
-    if (!window.confirm('Delete ' + project.name + ' from this device? This cannot be undone.')) return;
+  async function deleteProject(project: Project) {
+    const scope = project.cloudId ? 'from this device and your cloud account' : 'from this device';
+    if (!window.confirm('Delete ' + project.name + ' ' + scope + '? This cannot be undone.')) return;
+    if (project.cloudId) {
+      if (!accountUser) {
+        setNotice('Sign in to delete this cloud project. Your local copy has been kept safe.');
+        setAccountOpen(true);
+        return;
+      }
+      setCloudBusy(true);
+      try {
+        const response = await fetch('/api/projects/' + encodeURIComponent(project.cloudId), {
+          method: 'DELETE', credentials: 'same-origin',
+          headers: { 'content-type': 'application/json' }, body: '{}'
+        });
+        if (!response.ok && response.status !== 404) {
+          const data = await response.json().catch(() => ({}));
+          throw new Error(data.message || 'The cloud copy could not be deleted. Your local project was kept.');
+        }
+      } catch (error) {
+        setNotice(error instanceof Error ? error.message : 'The cloud copy could not be deleted. Your local project was kept.');
+        return;
+      } finally { setCloudBusy(false); }
+    }
     setProjects(current => current.filter(item => item.id !== project.id));
     if (activeProjectId === project.id) { setActiveProjectId(null); setPlan(null); setGeneratedFiles([]); }
+    setNotice(project.cloudId ? 'Project deleted from this device and your cloud account.' : 'Project deleted from this device.');
   }
 
   function restoreVersion(project: Project, version: ProjectVersion) {
