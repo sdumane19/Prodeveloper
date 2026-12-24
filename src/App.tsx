@@ -21,6 +21,7 @@ type WebQAReport = { status: 'passed' | 'passed_with_warnings' | 'failed'; summa
 type BuildResult = { status: 'passed' | 'failed'; engine: string; exitCode: number; durationMs: number; checks: { name: string; status: 'passed' | 'failed' | 'skipped'; details: string }[]; output: string };
 type SystemHealth = { ok: boolean; service: string; aiConfigured: boolean; buildRunnerEnabled: boolean; accountStorageConfigured: boolean; accountStorageConnected: boolean };
 type PreviewMessage = { type: 'promptx-preview-error'; message: string; source?: string; line?: number };
+type PreviewAuditReport = { status: 'passed' | 'passed_with_warnings' | 'failed'; summary: string; counts: { buttons: number; links: number; forms: number; fields: number }; checks: { name: string; status: 'passed' | 'warning' | 'failed'; details: string }[] };
 type RepairResult = { summary: string; files: GeneratedFile[] };
 type GenerationProgress = { jobId: string; status: 'running' | 'completed' | 'failed'; phase: string; message: string; progress: number; stages: { name: string; goal: string; fileCount: number; status: 'pending' | 'running' | 'completed' }[] };
 type GenerationReport = { fileCount: number; totalCharacters: number; checks: { name: string; status: 'passed' | 'recommended' | 'failed' }[]; stages?: { name: string; goal: string; fileCount: number; characters: number; status: string }[] };
@@ -46,7 +47,34 @@ function createInteractivePreview(files: GeneratedFile[]) {
     return '<script>' + match.content.replace(/<\/script/gi, '<\\/script') + '</script>';
   });
   const css = files.filter(file => file.path.endsWith('.css')).map(file => file.content.replace(/<\/style/gi, '<\\/style')).join('\n');
-  const bridge = '<script>(() => { const report = (message, source, line) => { try { parent.postMessage({ type: "promptx-preview-error", message: String(message).slice(0, 500), source: String(source || "").slice(0, 300), line: Number(line) || 0 }, "*"); } catch (_) {} }; window.addEventListener("error", event => report(event.message || "Runtime error", event.filename, event.lineno)); window.addEventListener("unhandledrejection", event => report(event.reason && (event.reason.message || event.reason) || "Unhandled promise rejection", "", 0)); })();</script>';
+  const bridge = `<script>
+    (() => {
+      const report = (message, source, line) => parent.postMessage({ type: "promptx-preview-error", message: String(message).slice(0, 500), source: String(source || "").slice(0, 300), line: Number(line) || 0 }, "*");
+      window.addEventListener("error", event => report(event.message || "Runtime error", event.filename, event.lineno));
+      window.addEventListener("unhandledrejection", event => report(event.reason && (event.reason.message || event.reason) || "Unhandled promise rejection", "", 0));
+      window.addEventListener("message", event => {
+        if (!event.data || event.data.type !== "promptx-run-audit") return;
+        const checks = [];
+        const add = (name, ok, details, warning = false) => checks.push({ name, status: ok ? "passed" : warning ? "warning" : "failed", details });
+        const buttons = [...document.querySelectorAll("button,[role=button],input[type=button],input[type=submit]")];
+        const links = [...document.querySelectorAll("a")];
+        const forms = [...document.querySelectorAll("form,[data-promptx-form-blocked=true]")];
+        const fields = [...document.querySelectorAll("input:not([type=button]):not([type=submit]),select,textarea")];
+        const unnamed = buttons.filter(el => !(el.getAttribute("aria-label") || el.getAttribute("title") || el.innerText || el.value || [...el.querySelectorAll("img[alt]")].some(img => img.alt.trim())));
+        const badLinks = links.filter(el => { const href = (el.getAttribute("href") || "").trim(); return !href || /^javascript:/i.test(href) || (href.startsWith("#") && !document.getElementById(href.slice(1))); });
+        const unlabeled = fields.filter(el => { const id = el.id; return !(el.getAttribute("aria-label") || (el.getAttribute("aria-labelledby") && document.getElementById(el.getAttribute("aria-labelledby"))) || (id && [...document.querySelectorAll("label")].some(label => label.htmlFor === id)) || el.closest("label")); });
+        add("Button names", unnamed.length === 0, unnamed.length ? unnamed.length + " button(s) need visible text, aria-label or title." : buttons.length + " button(s) have accessible names.");
+        add("Link destinations", badLinks.length === 0, badLinks.length ? badLinks.length + " link(s) have no usable destination or point to a missing in-page target." : links.length + " link(s) have usable destinations.");
+        add("Form field labels", unlabeled.length === 0, unlabeled.length ? unlabeled.length + " field(s) need an associated label or accessible name." : fields.length ? fields.length + " field(s) have accessible labels." : "No form fields found.", fields.length === 0);
+        add("Form structure", forms.every(form => form.querySelector("input,select,textarea,button")), forms.length ? forms.length + " form container(s) inspected." : "No form containers found.", forms.length === 0);
+        add("Sandbox protections", true, "Form submission, network requests and top-level navigation remain blocked.");
+        const failed = checks.some(item => item.status === "failed");
+        const warning = checks.some(item => item.status === "warning");
+        const report = { status: failed ? "failed" : warning ? "passed_with_warnings" : "passed", summary: failed ? "The browser audit found accessibility or navigation issues." : warning ? "Review the recommendations; no critical control issues were found." : "Rendered control labels and navigation declarations passed the audit.", counts: { buttons: buttons.length, links: links.length, forms: forms.length, fields: fields.length }, checks };
+        parent.postMessage({ type: "promptx-preview-audit-result", report }, "*");
+      });
+    })();
+  </script>`;
   const policy = '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; connect-src \'none\'; img-src data: blob:; style-src \'unsafe-inline\'; font-src data:; media-src data:; frame-src \'none\'; object-src \'none\'; base-uri \'none\'; form-action \'none\'">';
   const injected = policy + (css ? '<style>' + css + '</style>' : '') + bridge;
   if (/<head\b[^>]*>/i.test(html)) html = html.replace(/<head\b[^>]*>/i, match => match + injected); else html = '<head>' + injected + '</head>' + html;
@@ -146,6 +174,7 @@ export default function App() {
   const [systemError, setSystemError] = useState('');
   const [previewRevision, setPreviewRevision] = useState(0);
   const [previewErrors, setPreviewErrors] = useState<PreviewMessage[]>([]);
+  const [previewAudit, setPreviewAudit] = useState<PreviewAuditReport | null>(null);
   const previewFrame = useRef<HTMLIFrameElement | null>(null);
   const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(false);
@@ -236,7 +265,12 @@ export default function App() {
 
   useEffect(() => {
     const receivePreviewMessage = (event: MessageEvent) => {
-      if (event.source !== previewFrame.current?.contentWindow || !event.data || event.data.type !== 'promptx-preview-error') return;
+      if (event.source !== previewFrame.current?.contentWindow || !event.data) return;
+      if (event.data.type === 'promptx-preview-audit-result' && event.data.report) {
+        setPreviewAudit(event.data.report as PreviewAuditReport);
+        return;
+      }
+      if (event.data.type !== 'promptx-preview-error') return;
       setPreviewErrors(current => [...current, event.data as PreviewMessage].slice(-20));
     };
     window.addEventListener('message', receivePreviewMessage);
@@ -592,6 +626,12 @@ export default function App() {
     setNotice('Project source archive prepared for download.');
   }
 
+  function runPreviewAudit() {
+    setPreviewAudit(null);
+    if (!previewFrame.current?.contentWindow) { setNotice('The preview is not ready yet. Refresh it and try again.'); return; }
+    previewFrame.current.contentWindow.postMessage({ type: 'promptx-run-audit' }, '*');
+  }
+
   async function runWebQA() {
     if (!generatedFiles.length || !['App', 'Website'].includes(kind) || webQALoading) return;
     setWebQALoading(true); setWebQA(null); setNotice('');
@@ -746,12 +786,13 @@ export default function App() {
         </div>}
         {previewDocument && (kind === 'App' || kind === 'Website') && <div className="preview-panel">
           <div className="preview-heading"><div><div className="eyebrow"><span/> MILESTONE 8 · INTERACTIVE WEB PREVIEW</div><h2>Live browser preview</h2><p>Local generated JavaScript runs in an isolated iframe. Network access, external scripts, forms and navigation are blocked.</p></div><span className="preview-state"><Check size={12}/> ISOLATED</span></div>
-          <div className="preview-toolbar"><span><Activity size={13}/> {previewErrors.length ? previewErrors.length + ' runtime issue(s) reported' : 'Preview runtime ready'}</span><div><button onClick={runWebQA} disabled={webQALoading}><ShieldCheck size={13}/> {webQALoading ? 'Checking project...' : 'Run static QA'}</button><button onClick={() => { setPreviewErrors([]); setPreviewRevision(value => value + 1); }}><RefreshCw size={13}/> Refresh preview</button></div></div>
+          <div className="preview-toolbar"><span><Activity size={13}/> {previewErrors.length ? previewErrors.length + ' runtime issue(s) reported' : 'Preview runtime ready'}</span><div><button onClick={runWebQA} disabled={webQALoading}><ShieldCheck size={13}/> {webQALoading ? 'Checking project...' : 'Run static QA'}</button><button onClick={runPreviewAudit}><Activity size={13}/> Run interaction audit</button><button onClick={() => { setPreviewErrors([]); setPreviewAudit(null); setPreviewRevision(value => value + 1); }}><RefreshCw size={13}/> Refresh preview</button></div></div>
           {webQA && <div className={'build-result ' + (webQA.status === 'failed' ? 'failed' : 'passed')}>
             <div><b>{webQA.status === 'failed' ? 'STATIC QA FOUND ISSUES' : webQA.status === 'passed_with_warnings' ? 'STATIC QA PASSED WITH RECOMMENDATIONS' : 'STATIC QA PASSED'}</b><span>{webQA.testedFiles} files · {webQA.totalCharacters.toLocaleString()} characters</span></div>
             <p>{webQA.summary}</p>
             <div className="qa-checks">{webQA.checks.map((check,index)=><article key={index} className={'qa-check ' + (check.status === 'warning' ? 'skipped' : check.status)}><span>{check.status === 'passed' ? '✓' : check.status === 'failed' ? '!' : '–'}</span><div><b>{check.name}</b><small>{check.details}</small></div><em>{check.status}</em></article>)}</div>
           </div>}
+          {previewAudit && <div className="preview-audit"><div className="preview-audit-heading"><b>{previewAudit.status === 'failed' ? 'INTERACTION AUDIT FOUND ISSUES' : previewAudit.status === 'passed_with_warnings' ? 'INTERACTION AUDIT · REVIEW' : 'INTERACTION AUDIT PASSED'}</b><span>{previewAudit.counts.buttons} buttons · {previewAudit.counts.links} links · {previewAudit.counts.forms} forms · {previewAudit.counts.fields} fields</span></div><p>{previewAudit.summary}</p><div className="qa-checks">{previewAudit.checks.map((check,index)=><article key={index} className={'qa-check ' + (check.status === 'warning' ? 'skipped' : check.status)}><span>{check.status === 'passed' ? '✓' : check.status === 'failed' ? '!' : '–'}</span><div><b>{check.name}</b><small>{check.details}</small></div><em>{check.status}</em></article>)}</div><small className="preview-audit-note">This inspects rendered control labels, link targets and form structure. It does not simulate clicks or verify backend actions.</small></div>}
           <iframe key={previewRevision} ref={previewFrame} className="live-preview" title="PROMPTX interactive project preview" sandbox="allow-scripts" referrerPolicy="no-referrer" srcDoc={previewDocument}/>
           {previewErrors.length > 0 && <div className="preview-errors"><b>PREVIEW CONSOLE</b>{previewErrors.map((error,index)=><article key={index}><strong>{error.message}</strong><small>{error.source || 'Generated preview'}{error.line ? ' · line ' + error.line : ''}</small></article>)}</div>}
         </div>}
