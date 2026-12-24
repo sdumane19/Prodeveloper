@@ -95,3 +95,12 @@
 .generation-progress-stages .done{color:#8ddacb}
 .generation-progress-stages .done i{border-color:#3e8a78;background:#163b34;color:#a7f3dc}
 .generation-progress-panel>p{margin:13px 0 0;color:#81979d;font-size:10px;line-height:1.6}
+
+
+.preview-audit{display:grid;gap:10px;margin:12px 0;padding:14px;border:1px solid #34504d;border-radius:9px;background:#101c1b}
+.preview-audit-heading{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.preview-audit-heading b{color:#b9e8d9;font:10px 'DM Mono',monospace;letter-spacing:.08em}
+.preview-audit-heading span{color:#819b96;font:9px 'DM Mono',monospace}
+.preview-audit>p{margin:0;color:#b2c9c4;font-size:11px;line-height:1.6}
+.preview-audit-note{color:#839b97;font-size:9px;line-height:1.5}
+@media(max-width:650px){.preview-audit-heading{align-items:flex-start;flex-direction:column}.preview-audit-heading span{line-height:1.6}}
