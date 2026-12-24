@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { Activity, ArrowUpRight, Bot, Check, ChevronRight, Command, Cpu, FolderKanban, Gamepad2, Globe2, History, Layers3, Pencil, Plus, Rocket, Save, ShieldCheck, Smartphone, Sparkles, Trash2, WandSparkles } from 'lucide-react';
 
 type BuildType = 'App' | 'Website' | '2D Game' | '3D Game';
@@ -218,7 +218,7 @@ export default function App() {
     picker.click();
   }
 
-  async function submitAccount(event: React.FormEvent<HTMLFormElement>) {
+  async function submitAccount(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setAccountBusy(true); setNotice('');
     try {
       const response = await fetch(accountMode === 'register' ? '/api/auth/register' : '/api/auth/login', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: accountEmail, password: accountPassword }) });
