@@ -135,7 +135,7 @@ export async function saveUserProject(userId, project) {
   if (!project || typeof project !== 'object' || Array.isArray(project) || JSON.stringify(project).length > 1_000_000) {
     const error = new Error('INVALID_PROJECT'); error.status = 400; throw error;
   }
-  const id = typeof project.cloudId === 'string' && /^[0-9a-f-]{36}$/i.test(project.cloudId) ? project.cloudId : randomUUID();
+  const id = typeof project.cloudId === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(project.cloudId) ? project.cloudId : randomUUID();
   const result = await requirePool().query(
     `INSERT INTO promptx_projects (id,user_id,project,updated_at) VALUES ($1,$2,$3,NOW())
      ON CONFLICT (id) DO UPDATE SET project=EXCLUDED.project,updated_at=NOW()
@@ -167,7 +167,8 @@ export function clearSessionCookie() {
 export function readSessionCookie(req) {
   const cookie = req.headers.cookie || '';
   const match = cookie.split(';').map(part => part.trim()).find(part => part.startsWith(SESSION_COOKIE + '='));
-  return match ? decodeURIComponent(match.slice(SESSION_COOKIE.length + 1)) : '';
+  if (!match) return '';
+  try { return decodeURIComponent(match.slice(SESSION_COOKIE.length + 1)); } catch { return ''; }
 }
 
 export function isSameOriginRequest(req) {
