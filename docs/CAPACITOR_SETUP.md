@@ -38,3 +38,14 @@ No production API hostname has been selected or deployed yet. The native shells 
 4. Configure final app identifiers, raster icon sets and splash assets.
 5. Build and test on a real Android device and an iPhone/simulator.
 6. Complete privacy, support and store-release checks with the account owner.
+
+
+## Native secure sessions (Milestone 26)
+
+The app uses `capacitor-secure-storage-plugin@0.14.2`, pinned to the Capacitor 8-compatible release. On Android, the plugin encrypts values with AES/GCM using a key held by Android Keystore; on iOS, it stores values in Keychain. The React client loads the plugin only when Capacitor reports a native platform. Browser sign-in continues to use the existing same-origin cookie flow and never calls the plugin's browser fallback.
+
+Native sign-in and registration use the dedicated `/api/mobile/auth/*` endpoints. The bearer token is written to secure storage before the signed-in state is shown; subsequent API requests attach it in the Authorization header and omit WebView cookies. Native sign-out revokes the server session first, then removes the local token. A 401 during startup clears an expired/revoked token. Token values are never written to localStorage, app preferences, application logs, or source code.
+
+Install and sync the pinned plugin with `npm install` and `npm run cap:sync`. Android builds should exclude the plugin's `cap_sec.xml` encrypted preferences file from cloud/device backups using the plugin's documented backup rules, because the Keystore encryption key is not backed up. Keep the plugin's secure-storage error handling enabled; do not silently fall back to browser storage on a native device.
+
+This milestone wires the native client but does not prove device-level behavior. Native project folders still need to be generated and built. Verify install, sign-in, app restart/session restore, logout/revocation, expired-token handling and backup exclusions on a real Android device and an iPhone/simulator before release. The production HTTPS API origin and exact allowed app origins must also be configured by the deployment operator.
