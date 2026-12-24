@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import http from 'node:http';
 import { runIsolatedBuild } from './build-runner.mjs';
+import { githubOAuthConfigured, initializeGitHubStore, createGitHubState, consumeGitHubState, saveGitHubConnection, getGitHubConnection, getGitHubToken, deleteGitHubConnection, closeGitHubStore } from './github-store.mjs';
 import { initializeAuthStore, checkAuthStore, closeAuthStore, isAuthConfigured, registerAccount, loginAccount, createSession, findSession, deleteSession, listUserProjects, saveUserProject, deleteUserProject, sessionCookie, clearSessionCookie, readSessionCookie, isSameOriginRequest } from './auth-store.mjs';
 
 const PORT = Number(process.env.API_PORT || 8787);
@@ -307,14 +308,34 @@ async function handleAccountRoutes(req, res, url) {
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+  if (req.method === 'GET' && url.pathname === '/api/integrations/github/callback') {
+    try {
+      const stateUserId = await consumeGitHubState(url.searchParams.get('state'));
+      const sessionUser = await findSession(readSessionCookie(req));
+      if (!stateUserId || !sessionUser || stateUserId !== sessionUser.id) return send(res, 403, { error: 'GITHUB_STATE_REJECTED', message: 'GitHub connection expired or could not be verified. Start again from PROMPTX.' });
+      const code = url.searchParams.get('code');
+      if (!code || code.length > 500) return send(res, 400, { error: 'GITHUB_CODE_MISSING', message: 'GitHub did not return an authorization code.' });
+      const exchange = await fetch('https://github.com/login/oauth/access_token', { method: 'POST', headers: { accept: 'application/json', 'content-type': 'application/json' }, body: JSON.stringify({ client_id: process.env.GITHUB_CLIENT_ID, client_secret: process.env.GITHUB_CLIENT_SECRET, code, redirect_uri: process.env.GITHUB_OAUTH_REDIRECT_URI }) });
+      const tokenData = await exchange.json();
+      if (!exchange.ok || !tokenData.access_token) return send(res, 502, { error: 'GITHUB_TOKEN_EXCHANGE_FAILED', message: 'GitHub authorization could not be completed.' });
+      const profileResponse = await fetch('https://api.github.com/user', { headers: { authorization: 'Bearer ' + tokenData.access_token, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', 'user-agent': 'PROMPTX-AI' } });
+      if (!profileResponse.ok) return send(res, 502, { error: 'GITHUB_PROFILE_FAILED', message: 'GitHub account details could not be verified.' });
+      const profile = await profileResponse.json();
+      await saveGitHubConnection(sessionUser.id, profile, tokenData.access_token);
+      return res.writeHead(302, { location: '/?github=connected', 'cache-control': 'no-store' }).end();
+    } catch (error) {
+      console.error('PROMPTX GitHub callback failed:', error.message);
+      return send(res, 502, { error: 'GITHUB_CALLBACK_FAILED', message: 'GitHub connection could not be completed.' });
+    }
+  }
   if (req.method === 'GET' && url.pathname === '/api/health') {
     const accountStorage = await checkAuthStore();
     const ready = !accountStorage.configured || accountStorage.connected;
     return send(res, ready ? 200 : 503, { ok: ready, service: 'promptx-planning-api', aiConfigured: Boolean(API_KEY), buildRunnerEnabled: process.env.PROMPTX_BUILD_ENABLED === 'true', accountStorageConfigured: isAuthConfigured(), accountStorageConnected: accountStorage.connected });
   }
-  const rateBucket = url.pathname.startsWith('/api/auth/') ? 'auth' : url.pathname === '/api/repair' ? 'repair' : 'api';
+  const rateBucket = url.pathname.startsWith('/api/auth/') || url.pathname.startsWith('/api/integrations/github/') ? 'auth' : url.pathname === '/api/repair' ? 'repair' : 'api';
   if (rateLimited(req, rateBucket)) return send(res, 429, { error: 'RATE_LIMITED', message: rateBucket === 'auth' ? 'Too many sign-in attempts. Please wait before trying again.' : rateBucket === 'repair' ? 'Too many AI repair requests. Please wait 15 minutes before trying again.' : 'Too many requests. Please wait a minute and try again.' });
-  if (url.pathname.startsWith('/api/auth/') || url.pathname === '/api/projects' || url.pathname.startsWith('/api/projects/')) {
+  if (url.pathname.startsWith('/api/auth/') || url.pathname === '/api/projects' || url.pathname.startsWith('/api/projects/') || url.pathname.startsWith('/api/integrations/github/')) {
     try {
       await handleAccountRoutes(req, res, url);
     } catch (error) {
@@ -405,7 +426,7 @@ initializeAuthStore().then(() => {
 async function shutdown(signal) {
   console.log(`PROMPTX received ${signal}; shutting down.`);
   server.close(async () => {
-    try { await closeAuthStore(); process.exit(0); }
+    try { await closeGitHubStore(); await closeAuthStore(); process.exit(0); }
     catch (error) { console.error('PROMPTX shutdown error:', error.message); process.exit(1); }
   });
   setTimeout(() => process.exit(1), 10_000).unref();
