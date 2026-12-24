@@ -233,7 +233,7 @@ async function handleAccountRoutes(req, res, url) {
     const body = await readJson(req);
     return send(res, 201, { saved: await saveUserProject(user.id, body.project) });
   }
-  const match = path.match(/^\\/api\\/projects\\/([0-9a-f-]{36})$/i);
+  const match = path.match(/^\/api\/projects\/([0-9a-f-]{36})$/i);
   if (match && method === 'PUT') {
     const body = await readJson(req);
     return send(res, 200, { saved: await saveUserProject(user.id, { ...body.project, cloudId: match[1] }) });
