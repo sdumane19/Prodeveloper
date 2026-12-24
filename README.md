@@ -295,3 +295,8 @@ This is static validation, not a full browser compatibility or end-to-end test. 
 The interactive preview includes a browser-side audit command. It inspects the rendered page for accessible names on buttons, usable link destinations and in-page targets, labels on input/select/textarea controls, and basic form-container structure. It reports control counts and pass/warning/fail results in the workspace. The preview continues to block network requests, form submission, top-level navigation and embedded frames.
 
 The audit runs inside the preview iframe and sends only a bounded summary to the parent workspace. It does not click controls, submit forms, validate business logic, call backend APIs or prove that every button action works. Treat it as a browser DOM smoke audit, not full end-to-end testing. The previous static source QA remains available separately.
+
+
+### Milestone 17 — Automated browser end-to-end tests
+
+The CI pipeline now installs a real Chromium browser and runs Playwright tests against the live Vite workspace. The initial browser suite verifies the workspace shell and title, navigation between the build and projects views, the empty-project state, the account dialog, and the system-status page using a controlled mocked health response. These tests exercise real browser rendering and user interactions, but they do not test external AI-provider calls, GitHub OAuth, production credentials, database provisioning or native mobile/game exports. Expand the suite as new user journeys are added.
