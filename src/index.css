@@ -77,3 +77,21 @@
 .file-regeneration button:disabled{opacity:.45;cursor:not-allowed}
 .file-regeneration small{grid-column:1/-1;color:#d5b77b;font-size:11px}
 @media(max-width:700px){.file-regeneration{grid-template-columns:1fr}.file-regeneration label,.file-regeneration small{grid-column:1}.file-regeneration button{width:100%}}
+
+ 
+.generation-progress-panel{margin:18px 0;padding:18px 20px;border:1px solid #315b59;border-radius:15px;background:linear-gradient(145deg,rgba(17,39,39,.96),rgba(12,22,27,.98))}
+.generation-progress-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.generation-progress-heading strong{display:block;margin-top:8px;color:#e5efef;font-size:13px;line-height:1.5}
+.generation-progress-heading>b{color:#9ce9df;font:700 18px 'DM Mono',monospace}
+.generation-progress-track{height:7px;margin:15px 0 16px;overflow:hidden;border-radius:99px;background:#26383d}
+.generation-progress-track span{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#39a99b,#9ce9df);transition:width .35s ease}
+.generation-progress-stages{display:grid;gap:8px}
+.generation-progress-stages>div{display:flex;align-items:center;gap:9px;min-width:0;color:#71868d;font-size:11px}
+.generation-progress-stages i{display:grid;width:20px;height:20px;flex:0 0 20px;place-items:center;border:1px solid #34484d;border-radius:50%;font-style:normal;font-size:10px}
+.generation-progress-stages span{min-width:0;flex:1}
+.generation-progress-stages small{color:#71868d;font-size:10px}
+.generation-progress-stages .active{color:#b9f4e9}
+.generation-progress-stages .active i{border-color:#62cdbb;background:#16413d;color:#cafff4}
+.generation-progress-stages .done{color:#8ddacb}
+.generation-progress-stages .done i{border-color:#3e8a78;background:#163b34;color:#a7f3dc}
+.generation-progress-panel>p{margin:13px 0 0;color:#81979d;font-size:10px;line-height:1.6}
