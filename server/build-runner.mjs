@@ -17,7 +17,7 @@ function validateFiles(files) {
     if (!file || typeof file.path !== 'string' || typeof file.content !== 'string') throw new Error('INVALID_BUILD_FILES');
     const parts = file.path.split('/');
     if (file.path.length > 140 || file.path.startsWith('/') || file.path.includes('\\') ||
-        parts.some(part => !part || part === '.' || part === '..' || part.startsWith('.')) ||
+        parts.some(part => !part || part === '.' || part === '..' || part.startsWith('.') || ['node_modules', 'secrets', 'credentials'].includes(part.toLowerCase())) ||
         !/^[a-zA-Z0-9_./-]+$/.test(file.path)) throw new Error('UNSAFE_BUILD_PATH');
     if (seen.has(file.path)) throw new Error('DUPLICATE_BUILD_PATH');
     seen.add(file.path);
