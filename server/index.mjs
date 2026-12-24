@@ -1,7 +1,7 @@
 import 'dotenv/config';
 import http from 'node:http';
 import { runIsolatedBuild } from './build-runner.mjs';
-import { initializeAuthStore, isAuthConfigured, registerAccount, loginAccount, createSession, findSession, deleteSession, listUserProjects, saveUserProject, deleteUserProject, sessionCookie, clearSessionCookie, readSessionCookie, isSameOriginRequest } from './auth-store.mjs';
+import { initializeAuthStore, checkAuthStore, closeAuthStore, isAuthConfigured, registerAccount, loginAccount, createSession, findSession, deleteSession, listUserProjects, saveUserProject, deleteUserProject, sessionCookie, clearSessionCookie, readSessionCookie, isSameOriginRequest } from './auth-store.mjs';
 
 const PORT = Number(process.env.API_PORT || 8787);
 const MODEL = process.env.AI_MODEL || 'gpt-4.1-mini';
@@ -255,7 +255,9 @@ async function handleAccountRoutes(req, res, url) {
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
   if (req.method === 'GET' && url.pathname === '/api/health') {
-    return send(res, 200, { ok: true, service: 'promptx-planning-api', aiConfigured: Boolean(API_KEY), buildRunnerEnabled: process.env.PROMPTX_BUILD_ENABLED === 'true', accountStorageConfigured: isAuthConfigured() });
+    const accountStorage = await checkAuthStore();
+    const ready = !accountStorage.configured || accountStorage.connected;
+    return send(res, ready ? 200 : 503, { ok: ready, service: 'promptx-planning-api', aiConfigured: Boolean(API_KEY), buildRunnerEnabled: process.env.PROMPTX_BUILD_ENABLED === 'true', accountStorageConfigured: isAuthConfigured(), accountStorageConnected: accountStorage.connected });
   }
   const rateBucket = url.pathname.startsWith('/api/auth/') ? 'auth' : 'api';
   if (rateLimited(req, rateBucket)) return send(res, 429, { error: 'RATE_LIMITED', message: rateBucket === 'auth' ? 'Too many sign-in attempts. Please wait before trying again.' : 'Too many requests. Please wait a minute and try again.' });
@@ -335,3 +337,14 @@ initializeAuthStore().then(() => {
   console.error('PROMPTX account database initialization failed:', error.message);
   process.exit(1);
 });
+
+async function shutdown(signal) {
+  console.log(`PROMPTX received ${signal}; shutting down.`);
+  server.close(async () => {
+    try { await closeAuthStore(); process.exit(0); }
+    catch (error) { console.error('PROMPTX shutdown error:', error.message); process.exit(1); }
+  });
+  setTimeout(() => process.exit(1), 10_000).unref();
+}
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));
