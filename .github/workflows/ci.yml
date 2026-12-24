@@ -1,0 +1,26 @@
+name: PROMPTX CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.12'
+      - name: Install dependencies
+        run: npm install
+      - name: Check server JavaScript syntax
+        run: |
+          node --check server/index.mjs
+          node --check server/build-runner.mjs
+      - name: Build frontend
+        run: npm run build
