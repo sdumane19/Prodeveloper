@@ -58,3 +58,18 @@ The planning service produces a plan; it does not execute generated code. Genera
 6. GitHub sync, export and publishing
 
 PROMPTX AI is a developing product foundation. It does not yet generate full applications or commercial-scale games automatically.
+
+### AI source generation
+
+```http
+POST /api/generate
+Content-Type: application/json
+
+{
+  "kind": "3D Game",
+  "prompt": "Build a small 3D football prototype...",
+  "plan": { "projectName": "Example", "summary": "...", "features": [], "milestones": [] }
+}
+```
+
+The endpoint returns a bounded set of reviewable source files (`path`, `language`, `purpose`, and `content`). It validates relative paths, rejects hidden/secret locations, limits the response to 8 files and 60 KB total, and never executes generated code. The workspace displays the returned files for review. A separate isolated build worker, validation pipeline, and export flow are still future milestones.
