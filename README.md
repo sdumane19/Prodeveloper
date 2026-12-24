@@ -172,3 +172,14 @@ Published image naming:
 After the first successful publish, inspect the package under the repository owner's GitHub Packages. Check its visibility and access settings before connecting an external host. Keep it private unless public distribution is intended.
 
 GHCR stores the built container image; it does not run the API. PROMPTX still needs an application host to run this image and a persistent PostgreSQL service. Configure database credentials, AI provider keys, allowed frontend origins and HTTPS on the hosting platform, never in the image or repository. The current image contains the API server, not the Vite frontend.
+
+
+## Full-stack web container
+
+PROMPTX now has a separate production frontend image:
+- `Dockerfile.web` builds the React/Vite frontend and serves the static output with Nginx.
+- `nginx.promptx.conf` serves the frontend and reverse-proxies same-origin `/api/` requests to the internal API service.
+- `compose.yaml` includes the `web` service on port `8080`, alongside the API and PostgreSQL services.
+- The publishing workflow publishes the API image as `ghcr.io/sdumane19/prodeveloper` and the frontend image as `ghcr.io/sdumane19/prodeveloper-web`, each with `latest` and commit-specific tags.
+
+For local deployment on a computer with Docker Compose, configure the values in `.env.compose.example` and run `docker compose up --build -d`. Open the frontend at `http://localhost:8080`. The database remains on the internal Compose network and uses a persistent named volume. Do not expose PostgreSQL publicly. This setup is a deployment package; it is not a hosted public service until deployed to an always-on host with persistent storage, HTTPS and production secrets.
