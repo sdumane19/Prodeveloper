@@ -78,6 +78,11 @@ The planning and generation services treat user briefs and generated files as un
 
 PROMPTX AI is a developing product foundation. It does not yet generate full applications or commercial-scale games automatically.
 
+
+### AI generation quality gates
+
+The generation prompt now asks for a connected implementation rather than disconnected placeholder files. It emphasizes core user journeys, state/data flow, accessible responsive UI, meaningful states, consistent references and explicit integration boundaries. Godot projects must include a project configuration, a scene and a GDScript file; App and Website projects must include a semantic HTML entry point and local CSS. The API rejects missing required entry points and returns a generation report showing file count, character count and recommended quality checks. These checks are structural only: they do not prove that every feature works. Use the isolated Godot QA or browser preview and review the source before release.
+
 ### AI source generation
 
 ```http
