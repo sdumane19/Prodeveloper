@@ -672,6 +672,8 @@ const server = http.createServer(async (req, res) => {
       AI_EMPTY_RESPONSE: 'The AI provider returned an empty response.',
       AI_INVALID_PLAN: 'The AI provider returned a plan in an unexpected format.',
       AI_INVALID_FILES: 'The AI provider returned files in an unexpected format.',
+      AI_INVALID_MANIFEST: 'The AI provider returned an invalid project build plan. Please try again.',
+      AI_INVALID_STAGE: 'A generation stage returned missing or unexpected files. Please try generating again.',
       AI_INCOMPLETE_PROJECT: 'The generated project is missing required entry-point files. Please generate again.',
       AI_INVALID_REPAIR: 'The AI repair response was not in the expected format.',
       AI_UNSAFE_REPAIR_PATH: 'The AI repair tried to change a file outside this project.',
