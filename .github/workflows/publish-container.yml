@@ -12,6 +12,8 @@ on:
       - 'server/**'
       - 'package.json'
       - '.github/workflows/publish-container.yml'
+  push:
+    tags: ['v*']
   workflow_dispatch:
 
 permissions:
@@ -43,6 +45,8 @@ jobs:
           tags: |
             type=raw,value=latest
             type=sha,prefix=sha-
+            type=ref,event=tag
+            type=ref,event=tag
 
       - name: Build and publish API image
         uses: docker/build-push-action@v6
