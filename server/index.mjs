@@ -311,8 +311,7 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'GET' && url.pathname === '/api/integrations/github/callback') {
     try {
       const stateUserId = await consumeGitHubState(url.searchParams.get('state'));
-      const sessionUser = await findSession(readSessionCookie(req));
-      if (!stateUserId || !sessionUser || stateUserId !== sessionUser.id) return send(res, 403, { error: 'GITHUB_STATE_REJECTED', message: 'GitHub connection expired or could not be verified. Start again from PROMPTX.' });
+      if (!stateUserId) return send(res, 403, { error: 'GITHUB_STATE_REJECTED', message: 'GitHub connection expired or could not be verified. Start again from PROMPTX.' });
       const code = url.searchParams.get('code');
       if (!code || code.length > 500) return send(res, 400, { error: 'GITHUB_CODE_MISSING', message: 'GitHub did not return an authorization code.' });
       const exchange = await fetch('https://github.com/login/oauth/access_token', { method: 'POST', headers: { accept: 'application/json', 'content-type': 'application/json' }, body: JSON.stringify({ client_id: process.env.GITHUB_CLIENT_ID, client_secret: process.env.GITHUB_CLIENT_SECRET, code, redirect_uri: process.env.GITHUB_OAUTH_REDIRECT_URI }) });
@@ -321,7 +320,7 @@ const server = http.createServer(async (req, res) => {
       const profileResponse = await fetch('https://api.github.com/user', { headers: { authorization: 'Bearer ' + tokenData.access_token, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', 'user-agent': 'PROMPTX-AI' } });
       if (!profileResponse.ok) return send(res, 502, { error: 'GITHUB_PROFILE_FAILED', message: 'GitHub account details could not be verified.' });
       const profile = await profileResponse.json();
-      await saveGitHubConnection(sessionUser.id, profile, tokenData.access_token);
+      await saveGitHubConnection(stateUserId, profile, tokenData.access_token);
       return res.writeHead(302, { location: '/?github=connected', 'cache-control': 'no-store' }).end();
     } catch (error) {
       console.error('PROMPTX GitHub callback failed:', error.message);
