@@ -254,6 +254,19 @@ export default function App() {
     } catch (error) { setNotice(error instanceof Error ? error.message : 'Could not create repository.'); setGithubBusy(false); }
   }
 
+  async function publishActiveProject(fullName: string) {
+    const project = projects.find(item => item.id === activeProjectId);
+    if (!project || !project.files?.length) { setNotice('Open a project with generated source files before publishing.'); return; }
+    setGithubBusy(true);
+    try {
+      const response = await fetch('/api/integrations/github/repositories/publish', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ fullName, projectName: project.name, files: project.files }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error((data.message || 'Could not publish project.') + (Number.isInteger(data.published) && data.published > 0 ? ' Published ' + data.published + ' file(s) before the error.' : ''));
+      setNotice('Published ' + data.published + ' files to ' + data.repository + ' (' + data.branch + ').');
+    } catch (error) { setNotice(error instanceof Error ? error.message : 'Could not publish project.'); }
+    finally { setGithubBusy(false); }
+  }
+
   async function disconnectGitHub() {
     setGithubBusy(true);
     try {
@@ -619,7 +632,8 @@ export default function App() {
           </div>
           {githubConnection && <div className="github-repo-create"><input value={githubRepoName} onChange={event => setGithubRepoName(event.target.value)} placeholder="New public repository name" maxLength={100}/><button onClick={createGitHubRepository} disabled={githubBusy || !githubRepoName.trim()}>Create repository</button><button onClick={loadGitHubRepositories} disabled={githubBusy}>Refresh list</button></div>}
           {githubRepos.length > 0 && <ul className="github-repo-list">{githubRepos.map(repo => <li key={repo.id}><a href={repo.url} target="_blank" rel="noreferrer">{repo.fullName}</a><small>Updated {new Date(repo.updatedAt).toLocaleDateString()}</small></li>)}</ul>}
-          <small className="github-note">Initial integration supports public repositories only. Source-file publishing is the next step.</small>
+          {githubConnection && <div className="github-publish-list"><strong>Publish active project</strong>{projects.filter(project => project.id === activeProjectId && project.files?.length > 0).length === 0 ? <small>Open a project with generated source files first.</small> : githubRepos.length === 0 ? <small>Create or refresh a public repository to publish into.</small> : githubRepos.map(repo => <div className="github-publish-row" key={'publish-' + repo.id}><span>{repo.fullName}</span><button onClick={() => publishActiveProject(repo.fullName)} disabled={githubBusy}>{githubBusy ? 'Publishing…' : 'Publish source'}</button></div>)}</div>}
+          <small className="github-note">Public repositories only. Publishing creates one Git commit per file; pulling and two-way sync are next.</small>
         </section>
         {projects.length === 0 ? <div className="empty"><FolderKanban size={30}/><b>No projects yet</b><small>Create your first project plan to get started.</small></div> : <div className="project-grid">{projects.map(p => <article className="project" key={p.id}><div><span>{p.kind}</span><small>{p.status}</small></div><h3>{p.name}</h3><p>{p.prompt}</p><div className="project-meta"><span>Updated {new Date(p.updatedAt).toLocaleString()}</span><span>{p.files?.length || 0} files · {p.versions?.length || 0} versions</span></div><div className="project-actions"><button onClick={() => openProject(p)}><FolderKanban size={13}/> Open</button><button onClick={() => renameProject(p)}><Pencil size={13}/> Rename</button><button onClick={() => exportProjectBackup(p)}><ArrowUpRight size={13}/> Backup</button><button onClick={() => deleteProject(p)}><Trash2 size={13}/> Delete</button></div>{p.versions?.length > 0 && <details className="version-list"><summary><History size={13}/> Version history ({p.versions.length})</summary>{[...p.versions].reverse().map(v => <div className="version-row" key={v.id}><span><b>{v.label}</b><small>{new Date(v.savedAt).toLocaleString()} · {v.files.length} files</small></span><button onClick={() => restoreVersion(p, v)}>Restore</button></div>)}</details>}</article>)}</div>}
       </section> : <section className="content">
