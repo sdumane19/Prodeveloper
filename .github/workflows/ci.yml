@@ -23,5 +23,7 @@ jobs:
           node --check server/index.mjs
           node --check server/build-runner.mjs
           node --check server/auth-store.mjs
+      - name: Run server security tests
+        run: npm test
       - name: Build frontend
         run: npm run build
