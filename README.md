@@ -258,3 +258,7 @@ The OAuth flow uses a random, single-use state value stored against the signed-i
 - `POST /api/integrations/github/disconnect` — remove the stored connection.
 
 The workspace can create public repositories, browse recently updated public repositories, and publish the active project's validated source files into a public repository owned by the connected GitHub account. Publishing uses one GitHub Contents API commit per file. Pulling imports up to 8 supported text/source files (60 KB total) from the connected user's own public repository and replaces the active project's generated file list; if a later file fails, earlier commits remain in the repository. Pull/sync, private repository access, GitHub App installation, and production OAuth verification are not included yet. The API requires PostgreSQL and HTTPS in production. Test with a dedicated GitHub OAuth App and test account before enabling it for users.
+
+### GitHub sync preview
+
+Pulling a repository now stores a per-project baseline containing the imported file contents and Git blob SHAs. **Preview sync** compares the current local project and latest remote source against that baseline, reporting local-only edits, GitHub-only edits, divergent conflicts, and new files. Preview is read-only: it does not overwrite either side. A first pull is required to establish the baseline. This is a review step, not yet automatic two-way synchronization or a merge engine.
