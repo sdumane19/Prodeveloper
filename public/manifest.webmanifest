@@ -1,0 +1,14 @@
+{
+  "id": "/",
+  "name": "PROMPTX AI — Imagine it. Prompt it. Build it.",
+  "short_name": "PROMPTX AI",
+  "description": "Build apps, websites and games with AI.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#090c10",
+  "theme_color": "#090c10",
+  "categories": ["productivity", "developer", "utilities"],
+  "icons": [{"src": "/icons/promptx.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"}]
+}
