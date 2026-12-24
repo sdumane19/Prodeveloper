@@ -131,6 +131,41 @@ export default function App() {
 
   function storeProject(project: Project, label: string, addVersion = true) {\n    setProjects(current => {\n      const existing = current.find(item => item.id === project.id);\n      const version: ProjectVersion = { id: Date.now(), savedAt: Date.now(), label, plan: project.plan, files: project.files };\n      const versions = addVersion ? [...(existing?.versions || project.versions || []), version].slice(-12) : (existing?.versions || project.versions || []);\n      const saved = { ...project, updatedAt: Date.now(), versions };\n      return [saved, ...current.filter(item => item.id !== project.id)];\n    });\n  }\n\n  function saveCurrentProject() {\n    if (!activeProjectId || !plan) return;\n    const existing = projects.find(item => item.id === activeProjectId);\n    if (!existing) return;\n    storeProject({ ...existing, name: plan.projectName || existing.name, kind, prompt: prompt.trim(), status: generatedFiles.length ? 'Source generated' : 'Plan ready', plan, files: generatedFiles }, 'Manual save');\n    setNotice('Project saved on this device.');\n  }\n\n  function openProject(project: Project) {\n    setActiveProjectId(project.id); setPrompt(project.prompt); setKind(project.kind); setPlan(project.plan); setGeneratedFiles(project.files || []); setBuildResult(null); setNotice('Project reopened from this device.'); setTab('build');\n  }\n\n  function renameProject(project: Project) {\n    const nextName = window.prompt('Rename project', project.name);\n    if (!nextName?.trim()) return;\n    storeProject({ ...project, name: nextName.trim() }, 'Project renamed', false);\n  }\n\n  function deleteProject(project: Project) {\n    if (!window.confirm('Delete ' + project.name + ' from this device? This cannot be undone.')) return;\n    setProjects(current => current.filter(item => item.id !== project.id));\n    if (activeProjectId === project.id) { setActiveProjectId(null); setPlan(null); setGeneratedFiles([]); }\n  }\n\n  function restoreVersion(project: Project, version: ProjectVersion) {\n    const restored = { ...project, plan: version.plan, files: version.files, status: version.files.length ? 'Source generated' : 'Plan ready' };\n    storeProject(restored, 'Restored: ' + version.label);\n    openProject({ ...restored, versions: project.versions });\n    setNotice('Version restored. A new snapshot was saved.');\n  }
 
+  function exportProjectBackup(project: Project) {
+    const backup = { format: 'PROMPTX_PROJECT_BACKUP_V1', exportedAt: Date.now(), project };
+    const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    const safeName = project.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'promptx-project';
+    link.href = url; link.download = safeName + '.promptx.json';
+    document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(url);
+  }
+
+  function importProjectBackup() {
+    const picker = document.createElement('input');
+    picker.type = 'file'; picker.accept = '.json,application/json';
+    picker.onchange = async () => {
+      const file = picker.files?.[0];
+      if (!file) return;
+      if (file.size > 5 * 1024 * 1024) { setNotice('Backup is too large. Maximum file size is 5 MB.'); return; }
+      try {
+        const backup = JSON.parse(await file.text());
+        const project = backup?.project;
+        if (backup?.format !== 'PROMPTX_PROJECT_BACKUP_V1' || !project || typeof project.name !== 'string' || typeof project.prompt !== 'string' || !['App', 'Website', '2D Game', '3D Game'].includes(project.kind) || !project.plan || !Array.isArray(project.files) || !Array.isArray(project.versions) || project.files.length > 8 || project.versions.length > 12) {
+          throw new Error('This file is not a valid PROMPTX project backup.');
+        }
+        const validFiles = (files: any[]) => files.every(item => item && typeof item.path === 'string' && typeof item.content === 'string' && typeof item.language === 'string' && item.path.length <= 140 && item.content.length <= 16000 && !item.path.startsWith('/') && !item.path.split('/').some((part: string) => !part || part === '.' || part === '..' || part.startsWith('.')));
+        if (!validFiles(project.files) || project.versions.some((version: any) => !version || !Array.isArray(version.files) || version.files.length > 8 || !validFiles(version.files))) throw new Error('The backup contains invalid or unsafe project files.');
+        const imported: Project = { ...project, id: Date.now(), updatedAt: Date.now(), versions: project.versions };
+        setProjects(current => [imported, ...current]);
+        setNotice('Project backup imported successfully.');
+      } catch (error) {
+        setNotice(error instanceof Error ? error.message : 'Could not import this project backup.');
+      }
+    };
+    picker.click();
+  }
+
   async function createProject() {
     if (prompt.trim().length < 12) {
       setNotice('Describe your idea in a little more detail first.');
@@ -288,8 +323,8 @@ export default function App() {
         <p className="disclaimer">PROMPTX generates reviewable source files and can run isolated Godot validation when a trusted runner is configured. A sandboxed static web preview is available for generated HTML projects. Interactive runtime previews and native game previews are still in development.</p>
       </section> : <section className="content">
         <div className="eyebrow"><span/> YOUR WORKSPACE</div><h1>My <strong>projects.</strong></h1><p className="intro">Your product ideas, organized in one place.</p>
-        <div className="project-toolbar"><span>{projects.length} saved project{projects.length === 1 ? '' : 's'} · stored in this browser</span><button className="primary" onClick={() => { setActiveProjectId(null); setPrompt(''); setPlan(null); setGeneratedFiles([]); setTab('build'); }}><Plus size={15}/> New project</button></div>
-        {projects.length === 0 ? <div className="empty"><FolderKanban size={30}/><b>No projects yet</b><small>Create your first project plan to get started.</small></div> : <div className="project-grid">{projects.map(p => <article className="project" key={p.id}><div><span>{p.kind}</span><small>{p.status}</small></div><h3>{p.name}</h3><p>{p.prompt}</p><div className="project-meta"><span>Updated {new Date(p.updatedAt).toLocaleString()}</span><span>{p.files?.length || 0} files · {p.versions?.length || 0} versions</span></div><div className="project-actions"><button onClick={() => openProject(p)}><FolderKanban size={13}/> Open</button><button onClick={() => renameProject(p)}><Pencil size={13}/> Rename</button><button onClick={() => deleteProject(p)}><Trash2 size={13}/> Delete</button></div>{p.versions?.length > 0 && <details className="version-list"><summary><History size={13}/> Version history ({p.versions.length})</summary>{[...p.versions].reverse().map(v => <div className="version-row" key={v.id}><span><b>{v.label}</b><small>{new Date(v.savedAt).toLocaleString()} · {v.files.length} files</small></span><button onClick={() => restoreVersion(p, v)}>Restore</button></div>)}</details>}</article>)}</div>}
+        <div className="project-toolbar"><span>{projects.length} saved project{projects.length === 1 ? '' : 's'} · stored in this browser</span><div className="project-toolbar-actions"><button onClick={importProjectBackup}><FolderKanban size={13}/> Import backup</button><button className="primary" onClick={() => { setActiveProjectId(null); setPrompt(''); setPlan(null); setGeneratedFiles([]); setTab('build'); }}><Plus size={15}/> New project</button></div></div>
+        {projects.length === 0 ? <div className="empty"><FolderKanban size={30}/><b>No projects yet</b><small>Create your first project plan to get started.</small></div> : <div className="project-grid">{projects.map(p => <article className="project" key={p.id}><div><span>{p.kind}</span><small>{p.status}</small></div><h3>{p.name}</h3><p>{p.prompt}</p><div className="project-meta"><span>Updated {new Date(p.updatedAt).toLocaleString()}</span><span>{p.files?.length || 0} files · {p.versions?.length || 0} versions</span></div><div className="project-actions"><button onClick={() => openProject(p)}><FolderKanban size={13}/> Open</button><button onClick={() => renameProject(p)}><Pencil size={13}/> Rename</button><button onClick={() => exportProjectBackup(p)}><ArrowUpRight size={13}/> Backup</button><button onClick={() => deleteProject(p)}><Trash2 size={13}/> Delete</button></div>{p.versions?.length > 0 && <details className="version-list"><summary><History size={13}/> Version history ({p.versions.length})</summary>{[...p.versions].reverse().map(v => <div className="version-row" key={v.id}><span><b>{v.label}</b><small>{new Date(v.savedAt).toLocaleString()} · {v.files.length} files</small></span><button onClick={() => restoreVersion(p, v)}>Restore</button></div>)}</details>}</article>)}</div>}
       </section>}
       <footer><span>PROMPTX AI</span><span>IMAGINE IT. PROMPT IT. BUILD IT.</span><span><Rocket size={12}/> BUILDING THE FUTURE</span></footer>
     </main>
