@@ -154,6 +154,8 @@ export default function App() {
   const [editorDraft, setEditorDraft] = useState('');
   const [editorSavedContent, setEditorSavedContent] = useState('');
   const [editorUndoStack, setEditorUndoStack] = useState<string[]>([]);
+  const [regenerationInstruction, setRegenerationInstruction] = useState('');
+  const [regeneratingFile, setRegeneratingFile] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [building, setBuilding] = useState(false);
   const [buildResult, setBuildResult] = useState<BuildResult | null>(null);
@@ -190,6 +192,30 @@ export default function App() {
       if (existing) storeProject({ ...existing, plan, kind, prompt: prompt.trim(), files: updatedFiles, status: 'Source edited' }, 'Edited ' + selectedEditorFile.path);
     }
     setNotice('Saved changes to ' + selectedEditorFile.path + '.');
+  }
+
+
+  async function regenerateSelectedFile() {
+    if (!selectedEditorFile || !plan || !regenerationInstruction.trim() || editorDirty || regeneratingFile) return;
+    setRegeneratingFile(true); setNotice('');
+    try {
+      const response = await fetch('/api/regenerate-file', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ prompt: prompt.trim(), kind, plan, files: generatedFiles, targetPath: selectedEditorFile.path, instruction: regenerationInstruction.trim() })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || 'Could not regenerate the selected file.');
+      const updatedFiles = generatedFiles.map(file => file.path === data.file.path ? data.file as GeneratedFile : file);
+      setGeneratedFiles(updatedFiles); setEditorDraft(data.file.content); setEditorSavedContent(data.file.content);
+      setEditorUndoStack([]); setRegenerationInstruction(''); setBuildResult(null); setRepairResult(null); setPreviewErrors([]);
+      if (activeProjectId && plan) {
+        const existing = projects.find(item => item.id === activeProjectId);
+        if (existing) storeProject({ ...existing, plan, kind, prompt: prompt.trim(), files: updatedFiles, status: 'File regenerated' }, 'Regenerated ' + data.file.path);
+      }
+      setNotice('Updated only ' + data.file.path + '. ' + (data.summary || 'Review the replacement before building.'));
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'Could not regenerate the selected file.');
+    } finally { setRegeneratingFile(false); }
   }
 
   function undoEditorChange() {
@@ -694,6 +720,12 @@ export default function App() {
               <div className="source-filebar"><span><Code2 size={13}/> {selectedEditorFile?.path || 'Select a file'}</span><span>{selectedEditorFile?.language}</span></div>
               {selectedEditorFile && <div className="source-editor-meta">{selectedEditorFile.purpose}</div>}
               <textarea className="source-code-input" aria-label="Edit source code" spellCheck={false} autoCapitalize="off" autoCorrect="off" value={editorDraft} onChange={event => { setEditorUndoStack(stack => [...stack, editorDraft].slice(-50)); setEditorDraft(event.target.value); }} />
+              <div className="file-regeneration">
+                <label htmlFor="file-regeneration-instruction">REGENERATE THIS FILE WITH AI</label>
+                <input id="file-regeneration-instruction" value={regenerationInstruction} onChange={event => setRegenerationInstruction(event.target.value)} placeholder="Describe what should change in this file..." maxLength={2000}/>
+                <button onClick={regenerateSelectedFile} disabled={regeneratingFile || !regenerationInstruction.trim() || !plan || editorDirty}><WandSparkles size={13}/> {regeneratingFile ? 'Regenerating file...' : 'Regenerate selected file'}</button>
+                {editorDirty && <small>Save or undo your unsaved edits before regenerating.</small>}
+              </div>
               <div className="source-editor-actions"><span>{editorDraft.split('\n').length} lines · {editorDraft.length} characters</span><div><button onClick={undoEditorChange} disabled={!editorUndoStack.length}><Undo2 size={13}/> Undo</button><button className="primary" onClick={saveEditorFile} disabled={!editorDirty}><Save size={13}/> Save changes</button></div></div>
             </section>
           </div>
