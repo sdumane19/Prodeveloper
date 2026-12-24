@@ -28,7 +28,13 @@ trap cleanup EXIT
 docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" exec -T db \
   createdb -U promptx -T template0 "$test_db"
 
-age -d "$BACKUP_FILE" | docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" exec -T db \
+age_args=()
+if [[ -n "${AGE_IDENTITY_FILE:-}" ]]; then
+  [[ -f "$AGE_IDENTITY_FILE" ]] || { echo "AGE_IDENTITY_FILE does not point to a readable identity file." >&2; exit 1; }
+  age_args+=(-i "$AGE_IDENTITY_FILE")
+fi
+
+age -d "${age_args[@]}" "$BACKUP_FILE" | docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" exec -T db \
   pg_restore -U promptx -d "$test_db" --no-owner --no-privileges --exit-on-error
 
 docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" exec -T db \
