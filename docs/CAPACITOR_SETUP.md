@@ -26,11 +26,11 @@ Android development requires Android Studio and its supported Android SDK/toolch
 
 ## Important integration gate
 
-The current React workspace makes API requests using same-origin `/api/...` paths and its account API uses secure browser session cookies. A packaged Capacitor app has a different WebView origin from the production website. Before native sign-in, project sync, AI generation or GitHub integration can work, a dedicated mobile API base URL and a reviewed native authentication/session flow must be implemented on both client and server. Do not work around this by disabling HTTPS, weakening cookie settings, or embedding API/database secrets in the app.
+The React workspace now routes API requests through a shared `apiFetch` client. The optional build-time `VITE_API_BASE_URL` setting can point a packaged client at an HTTPS API origin; leave it unset for same-origin website requests. This is URL routing only. The account API still uses browser session cookies and same-origin request validation. A packaged Capacitor app has a different WebView origin, so native sign-in, cloud project sync and GitHub integration are not yet enabled. A dedicated native authentication/session flow and server-side origin policy must be designed and tested before those features work in the native shells. Do not work around this by disabling HTTPS, weakening cookie settings, or embedding API/database secrets in the app.
 
 No production API hostname has been selected or deployed yet. The native shells are therefore a setup foundation, not a functioning production mobile release.
 
-## Next verification
+## API client configuration\n\nFor a separately hosted API, configure the public API origin at frontend build time:\n\n```bash\nVITE_API_BASE_URL=https://api.example.com npm run build\n```\n\nUse the actual HTTPS API origin supplied by the deployment operator; `api.example.com` is an example only. This value is public routing configuration, never a secret. The current browser cookie and same-origin protections mean that setting this value alone does not enable native account access.\n\n## Next verification
 
 1. Confirm the production API domain and HTTPS deployment.
 2. Implement and test native API URL routing and a mobile-safe authentication flow.
