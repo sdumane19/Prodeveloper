@@ -10,7 +10,8 @@
     "dev:api": "node server/index.mjs",
     "dev:web": "vite",
     "start": "node server/index.mjs",
-    "test": "node --test server/*.test.mjs"
+    "test": "node --test server/*.test.mjs",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@vitejs/plugin-react": "^6.0.0",
@@ -25,6 +26,7 @@
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "typescript": "^5.7.0",
-    "concurrently": "^9.1.2"
+    "concurrently": "^9.1.2",
+    "@playwright/test": "^1.57.0"
   }
 }
