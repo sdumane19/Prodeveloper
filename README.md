@@ -371,3 +371,7 @@ The tests use controlled API responses; they do not call a live AI provider, pro
 ## Production security
 
 Before deployment, follow the [production security checklist](docs/PRODUCTION_SECURITY.md). The bundled Nginx proxy includes baseline security headers, API request/connection limits, and a request-body ceiling. Public HTTPS termination, trusted forwarded headers, secrets management, backups, monitoring, and paid-resource approval remain operator responsibilities.
+
+## Android and iPhone device testing (Milestone 31)
+
+The mobile build preflight now has automated tests for missing native projects, missing or unsafe API origins, unsupported platforms, and a valid HTTPS staging origin. See [the Android/iPhone device test matrix](docs/MOBILE_DEVICE_TESTING.md) for the physical-device test plan and release blockers. Native projects and signed binaries are still generated and tested on the relevant Android/macOS toolchains; CI does not claim real-device verification.
