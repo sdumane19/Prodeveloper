@@ -21,6 +21,7 @@ type BuildResult = { status: 'passed' | 'failed'; engine: string; exitCode: numb
 type SystemHealth = { ok: boolean; service: string; aiConfigured: boolean; buildRunnerEnabled: boolean; accountStorageConfigured: boolean; accountStorageConnected: boolean };
 type PreviewMessage = { type: 'promptx-preview-error'; message: string; source?: string; line?: number };
 type RepairResult = { summary: string; files: GeneratedFile[] };
+type GenerationProgress = { jobId: string; status: 'running' | 'completed' | 'failed'; phase: string; message: string; progress: number; stages: { name: string; goal: string; fileCount: number; status: 'pending' | 'running' | 'completed' }[] };
 type GenerationReport = { fileCount: number; totalCharacters: number; checks: { name: string; status: 'passed' | 'recommended' | 'failed' }[]; stages?: { name: string; goal: string; fileCount: number; characters: number; status: string }[] };
 
 const starters = [
@@ -150,6 +151,7 @@ export default function App() {
   const [plan, setPlan] = useState<Plan | null>(null);
   const [generatedFiles, setGeneratedFiles] = useState<GeneratedFile[]>([]);
   const [generationReport, setGenerationReport] = useState<GenerationReport | null>(null);
+  const [generationProgress, setGenerationProgress] = useState<GenerationProgress | null>(null);
   const [editorFilePath, setEditorFilePath] = useState('');
   const [editorDraft, setEditorDraft] = useState('');
   const [editorSavedContent, setEditorSavedContent] = useState('');
@@ -536,27 +538,36 @@ export default function App() {
 
 
   async function generateCode() {
-    if (!plan) return;
-    setGenerating(true);
-    setNotice("");
-    setGeneratedFiles([]);
-    setGenerationReport(null);
+    if (!plan || generating) return;
+    setGenerating(true); setNotice(''); setGeneratedFiles([]); setGenerationReport(null);
+    setGenerationProgress({ jobId: '', status: 'running', phase: 'queued', message: 'Starting your build…', progress: 2, stages: [] });
     try {
-      const response = await fetch("/api/generate", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
+      const response = await fetch('/api/generate', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ kind, prompt: prompt.trim(), plan })
       });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.message || "Could not generate project files.");
-      setEditorFilePath('');
-      setGeneratedFiles(data.files as GeneratedFile[]);
-      setGenerationReport((data.generationReport || null) as GenerationReport | null);
-      setNotice("Source files generated and checked. Review them before exporting or building.");
+      const started = await response.json();
+      if (!response.ok) throw new Error(started.message || 'Could not start project generation.');
+      const jobId = started.jobId as string;
+      if (!jobId) throw new Error('The generation service did not return a job ID.');
+      setGenerationProgress(current => current ? { ...current, jobId } : current);
+      let completedResult: { files: GeneratedFile[]; generationReport: GenerationReport } | null = null;
+      while (!completedResult) {
+        await new Promise(resolve => window.setTimeout(resolve, 1000));
+        const statusResponse = await fetch('/api/generation-jobs/' + encodeURIComponent(jobId), { cache: 'no-store' });
+        const statusData = await statusResponse.json();
+        if (!statusResponse.ok) throw new Error(statusData.message || 'Could not read generation progress.');
+        setGenerationProgress({ jobId, status: statusData.status, phase: statusData.phase, message: statusData.message, progress: statusData.progress, stages: statusData.stages || [] });
+        if (statusData.status === 'failed') throw new Error(statusData.error || 'Project generation failed.');
+        if (statusData.status === 'completed') completedResult = statusData.result;
+      }
+      setEditorFilePath(''); setGeneratedFiles(completedResult.files);
+      setGenerationReport(completedResult.generationReport || null);
+      setNotice('Source files generated and checked. Review them before exporting or building.');
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : "Could not connect to the code-generation service.");
+      setNotice(error instanceof Error ? error.message : 'Could not connect to the code-generation service.');
     } finally {
-      setGenerating(false);
+      setGenerating(false); setGenerationProgress(null);
     }
   }
 
@@ -686,6 +697,16 @@ export default function App() {
         </div>}
 
 
+        {generating && generationProgress && <div className="generation-progress-panel" role="status" aria-live="polite">
+          <div className="generation-progress-heading"><div><div className="eyebrow"><span/> LIVE BUILD PROGRESS</div><strong>{generationProgress.message}</strong></div><b>{generationProgress.progress}%</b></div>
+          <div className="generation-progress-track"><span style={{ width: generationProgress.progress + '%' }}/></div>
+          <div className="generation-progress-stages">
+            <div className={generationProgress.phase === 'manifest' || generationProgress.phase === 'queued' ? 'active' : 'done'}><i>{generationProgress.phase === 'manifest' || generationProgress.phase === 'queued' ? '•' : '✓'}</i><span>Plan file structure</span></div>
+            {generationProgress.stages.map((stage, index) => <div className={stage.status === 'completed' ? 'done' : stage.status === 'running' ? 'active' : ''} key={stage.name}><i>{stage.status === 'completed' ? '✓' : stage.status === 'running' ? '•' : index + 1}</i><span>{stage.name}</span><small>{stage.status === 'completed' ? 'Done' : stage.status === 'running' ? 'Working' : stage.fileCount + ' files'}</small></div>)}
+            <div className={generationProgress.phase === 'validating' || generationProgress.phase === 'completed' ? 'active' : ''}><i>{generationProgress.phase === 'completed' ? '✓' : '◇'}</i><span>Validate project</span></div>
+          </div>
+          <p>Each update arrives when a build stage changes. Larger AI stages can take a little while.</p>
+        </div>}
         {generationReport && <div className="generation-report">
           <div className="generation-report-heading"><div><div className="eyebrow"><span/> GENERATION QUALITY CHECK</div><strong>{generationReport.fileCount} files · {generationReport.totalCharacters.toLocaleString()} characters</strong></div><span>REVIEW</span></div>
           {generationReport.stages && <div className="generation-stage-list">
