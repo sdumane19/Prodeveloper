@@ -21,7 +21,7 @@ type BuildResult = { status: 'passed' | 'failed'; engine: string; exitCode: numb
 type SystemHealth = { ok: boolean; service: string; aiConfigured: boolean; buildRunnerEnabled: boolean; accountStorageConfigured: boolean; accountStorageConnected: boolean };
 type PreviewMessage = { type: 'promptx-preview-error'; message: string; source?: string; line?: number };
 type RepairResult = { summary: string; files: GeneratedFile[] };
-type GenerationReport = { fileCount: number; totalCharacters: number; checks: { name: string; status: 'passed' | 'recommended' | 'failed' }[] };
+type GenerationReport = { fileCount: number; totalCharacters: number; checks: { name: string; status: 'passed' | 'recommended' | 'failed' }[]; stages?: { name: string; goal: string; fileCount: number; characters: number; status: string }[] };
 
 const starters = [
   { title: 'Mobile app', icon: Smartphone, prompt: 'Build a mobile app with user accounts, a clean dashboard and useful everyday tools.' },
@@ -662,6 +662,14 @@ export default function App() {
 
         {generationReport && <div className="generation-report">
           <div className="generation-report-heading"><div><div className="eyebrow"><span/> GENERATION QUALITY CHECK</div><strong>{generationReport.fileCount} files · {generationReport.totalCharacters.toLocaleString()} characters</strong></div><span>REVIEW</span></div>
+          {generationReport.stages && <div className="generation-stage-list">
+            <div className="generation-stage-title">BUILD STAGES</div>
+            {generationReport.stages.map((stage, index) => <div className="generation-stage" key={stage.name}>
+              <span className="generation-stage-number">{index + 1}</span>
+              <div><strong>{stage.name}</strong><small>{stage.goal}</small></div>
+              <span className="generation-stage-meta">{stage.fileCount} files</span>
+            </div>)}
+          </div>}
           <div className="generation-report-checks">{generationReport.checks.map(check => <div key={check.name}><span className={check.status === 'passed' ? 'generation-check passed' : 'generation-check recommended'}>{check.status === 'passed' ? '✓' : '•'}</span><span>{check.name}</span><small>{check.status === 'passed' ? 'Passed' : 'Recommended'}</small></div>)}</div>
           <p>These checks confirm the expected project entry points exist. Run the build/preview checks and review the source before relying on the generated project.</p>
         </div>}
