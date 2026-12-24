@@ -72,3 +72,17 @@ jobs:
           bash -n ops/verify-postgres-backup.sh
           bash -n ops/check-production-health.sh
           bash -n ops/preflight-production.sh
+
+      - name: Exercise production deployment preflight
+        run: |
+          env_file="$(mktemp)"
+          trap 'rm -f "$env_file"' EXIT
+          cat > "$env_file" <<'EOF'
+          POSTGRES_PASSWORD=promptx_ci_password_1234567890_abcdefgh
+          PROMPTX_ALLOWED_ORIGINS=https://promptx.example
+          PROMPTX_IMAGE_TAG=sha-abcdef0
+          PROMPTX_WEB_PORT=8080
+          AI_API_KEY=
+          EOF
+          chmod 600 "$env_file"
+          PROMPTX_ENV_FILE="$env_file" bash ops/preflight-production.sh
