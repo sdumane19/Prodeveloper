@@ -51,5 +51,6 @@ jobs:
 
       - name: Smoke-test published image startup
         run: |
-          docker pull ghcr.io/${{ github.repository }}:sha-${{ github.sha }}
-          docker image inspect ghcr.io/${{ github.repository }}:sha-${{ github.sha }}
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}:sha-${GITHUB_SHA::7}"
+          docker pull "$IMAGE"
+          docker image inspect "$IMAGE"
