@@ -1,7 +1,17 @@
 import { useMemo, useState } from 'react';
-import { Activity, ArrowUpRight, Bot, Check, ChevronRight, Code2, Command, Cpu, FolderKanban, Gamepad2, Globe2, Layers3, Plus, Rocket, ShieldCheck, Smartphone, Sparkles, WandSparkles } from 'lucide-react';
+import { Activity, ArrowUpRight, Bot, Check, ChevronRight, Command, Cpu, FolderKanban, Gamepad2, Globe2, Layers3, Plus, Rocket, ShieldCheck, Smartphone, Sparkles, WandSparkles } from 'lucide-react';
 
 type BuildType = 'App' | 'Website' | '2D Game' | '3D Game';
+type Plan = {
+  projectName: string;
+  summary: string;
+  platforms?: string[];
+  engine?: string;
+  features: { name: string; description: string }[];
+  architecture?: { name: string; responsibility: string }[];
+  milestones: { title: string; tasks: string[] }[];
+  risks?: string[];
+};
 type Project = { id: number; name: string; kind: BuildType; prompt: string; status: string };
 
 const starters = [
@@ -9,8 +19,7 @@ const starters = [
   { title: 'Website', icon: Globe2, prompt: 'Build a polished responsive website for a creative studio with multiple pages.' },
   { title: '3D game', icon: Gamepad2, prompt: 'Build a 3D football game prototype with a playable pitch, player movement and match HUD.' },
 ];
-
-const roadmap = ['Workspace foundation', 'Accounts and saved projects', 'AI planning engine', 'Source-code generation', 'Isolated build and test runner', 'Live preview and repair loop', 'GitHub sync and export'];
+const roadmap = ['Workspace', 'AI planning API', 'Code generation', 'Isolated build runner', 'Live preview and QA', 'GitHub sync and export'];
 
 export default function App() {
   const [prompt, setPrompt] = useState('');
@@ -18,17 +27,35 @@ export default function App() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [tab, setTab] = useState<'build' | 'projects'>('build');
   const [notice, setNotice] = useState('');
-  const name = useMemo(() => prompt.trim().split(/\s+/).slice(0, 4).join(' ') || 'New project', [prompt]);
+  const [loading, setLoading] = useState(false);
+  const [plan, setPlan] = useState<Plan | null>(null);
+  const name = useMemo(() => prompt.trim().split(/\\s+/).slice(0, 4).join(' ') || 'New project', [prompt]);
 
-  function createProject() {
+  async function createProject() {
     if (prompt.trim().length < 12) {
       setNotice('Describe your idea in a little more detail first.');
       return;
     }
-    setProjects(items => [{ id: Date.now(), name, kind, prompt: prompt.trim(), status: 'Brief saved' }, ...items]);
-    setPrompt('');
-    setNotice('Project brief created. AI generation will be connected in a later milestone.');
-    setTab('projects');
+    setLoading(true);
+    setNotice('');
+    setPlan(null);
+    try {
+      const response = await fetch('/api/plan', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ kind, prompt: prompt.trim() })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || 'Could not create the plan.');
+      setPlan(data.plan as Plan);
+      setProjects(items => [{ id: Date.now(), name: data.plan.projectName || name, kind, prompt: prompt.trim(), status: 'Plan ready' }, ...items]);
+      setNotice('Your project plan is ready. Source-code generation is the next milestone.');
+      setTab('build');
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'Could not connect to the planning service.');
+    } finally {
+      setLoading(false);
+    }
   }
 
   return <div className="app-shell">
@@ -40,27 +67,35 @@ export default function App() {
       <button className={tab === 'projects' ? 'nav active' : 'nav'} onClick={() => setTab('projects')}><FolderKanban size={17}/> My projects <span className="nav-count">{projects.length}</span></button>
       <div className="side-label">PLATFORM</div>
       <div className="platform-note"><Layers3 size={16}/><span>Apps · Websites · Games</span></div>
-      <div className="sidebar-bottom"><div className="capacity"><div><span>BUILD PIPELINE</span><Activity size={14}/></div><b>Foundation stage</b><small>AI engine not connected yet</small></div><div className="account"><div>PX</div><span><b>My account</b><small>Local workspace</small></span></div></div>
+      <div className="sidebar-bottom"><div className="capacity"><div><span>BUILD PIPELINE</span><Activity size={14}/></div><b>AI planning online</b><small>Code generation is next</small></div><div className="account"><div>PX</div><span><b>My account</b><small>Local workspace</small></span></div></div>
     </aside>
     <main className="main">
-      <header className="topbar"><div><span>Workspace</span><i>/</i><b>{tab === 'build' ? 'New build' : 'My projects'}</b></div><div className="system"><span className="online-dot"/> Foundation online <div className="avatar">PX</div></div></header>
+      <header className="topbar"><div><span>Workspace</span><i>/</i><b>{tab === 'build' ? 'New build' : 'My projects'}</b></div><div className="system"><span className="online-dot"/> Planning API ready <div className="avatar">PX</div></div></header>
       {tab === 'build' ? <section className="content">
-        <div className="eyebrow"><span/> AI DEVELOPMENT WORKSPACE <em>EARLY ACCESS</em></div>
+        <div className="eyebrow"><span/> AI DEVELOPMENT WORKSPACE <em>PLANNING ENGINE</em></div>
         <h1>Turn your ideas<br/><strong>into real products.</strong></h1>
-        <p className="intro">Describe what you want to create. PROMPTX is being built to plan, generate, test and refine apps, websites and games.</p>
+        <p className="intro">Describe your idea. PROMPTX will turn it into a structured product plan with features, architecture and development milestones.</p>
         <div className="builder">
-          <div className="builder-head"><div className="spark"><Sparkles size={17}/></div><div><b>What are we building?</b><small>Start with a clear description. Refine it as you go.</small></div><div className="private"><ShieldCheck size={14}/> PRIVATE WORKSPACE</div></div>
+          <div className="builder-head"><div className="spark"><Sparkles size={17}/></div><div><b>What are we building?</b><small>Be specific about what the product should do.</small></div><div className="private"><ShieldCheck size={14}/> SERVER-SIDE AI</div></div>
           <textarea value={prompt} onChange={e => { setPrompt(e.target.value); setNotice(''); }} placeholder="Example: Create a 3D football career game with clubs, player progression, realistic stadiums and match presentation..."/>
-          <div className="builder-foot"><div className="types"><small>PROJECT TYPE</small>{(['App','Website','2D Game','3D Game'] as BuildType[]).map(t => <button key={t} className={kind === t ? 'selected' : ''} onClick={() => setKind(t)}>{t.includes('Game') ? <Gamepad2 size={14}/> : t === 'Website' ? <Globe2 size={14}/> : <Smartphone size={14}/>} {t}</button>)}</div><button className="primary" onClick={createProject}><Sparkles size={15}/> Create project <ArrowUpRight size={15}/></button></div>
+          <div className="builder-foot"><div className="types"><small>PROJECT TYPE</small>{(['App','Website','2D Game','3D Game'] as BuildType[]).map(t => <button key={t} className={kind === t ? 'selected' : ''} onClick={() => setKind(t)}>{t.includes('Game') ? <Gamepad2 size={14}/> : t === 'Website' ? <Globe2 size={14}/> : <Smartphone size={14}/>} {t}</button>)}</div><button className="primary" onClick={createProject} disabled={loading}><Sparkles size={15}/> {loading ? 'Planning...' : 'Generate plan'} <ArrowUpRight size={15}/></button></div>
           {notice && <div className="notice">{notice}</div>}
         </div>
+        {plan && <div className="plan-panel">
+          <div className="plan-title"><div><div className="eyebrow"><span/> PROJECT BLUEPRINT</div><h2>{plan.projectName}</h2><p>{plan.summary}</p></div><span className="plan-ready"><Check size={13}/> PLAN READY</span></div>
+          <div className="plan-meta"><span><Cpu size={14}/> {plan.engine || kind}</span><span><Globe2 size={14}/> {(plan.platforms || []).join(' · ') || 'Platforms to confirm'}</span></div>
+          <div className="plan-section"><b>CORE FEATURES</b><div className="feature-grid">{plan.features.map((f,i)=><article key={i}><strong>{f.name}</strong><p>{f.description}</p></article>)}</div></div>
+          {plan.architecture?.length ? <div className="plan-section"><b>TECHNICAL ARCHITECTURE</b><div className="architecture">{plan.architecture.map((a,i)=><div key={i}><strong>{a.name}</strong><span>{a.responsibility}</span></div>)}</div></div> : null}
+          <div className="plan-section"><b>DEVELOPMENT MILESTONES</b><div className="milestones">{plan.milestones.map((m,i)=><article key={i}><div className="milestone-number">{String(i+1).padStart(2,'0')}</div><div><strong>{m.title}</strong><ul>{m.tasks.map((task,j)=><li key={j}>{task}</li>)}</ul></div></article>)}</div></div>
+          {plan.risks?.length ? <div className="plan-section"><b>RISKS TO MANAGE</b><ul className="risk-list">{plan.risks.map((risk,i)=><li key={i}>{risk}</li>)}</ul></div> : null}
+        </div>}
         <div className="section-heading"><b>START WITH A TEMPLATE</b><span>Choose a direction</span></div>
         <div className="starter-grid">{starters.map(item => <button className="starter" key={item.title} onClick={() => setPrompt(item.prompt)}><div><item.icon size={18}/></div><span><b>{item.title}</b><small>{item.prompt}</small></span><ChevronRight size={16}/></button>)}</div>
-        <div className="roadmap-strip"><div><Cpu size={18}/></div><span><b>From prompt to production</b><small>AI planning, source generation, secure builds, live preview and export are planned milestones.</small></span><button onClick={() => setNotice('Roadmap: ' + roadmap.join(' → '))}>View roadmap <ArrowUpRight size={14}/></button></div>
-        <p className="disclaimer">This foundation creates project briefs only. It does not yet generate or execute application code.</p>
+        <div className="roadmap-strip"><div><Cpu size={18}/></div><span><b>From prompt to production</b><small>Plan → generate source → build in isolation → preview → test → export.</small></span><button onClick={() => setNotice('Roadmap: ' + roadmap.join(' → '))}>View roadmap <ArrowUpRight size={14}/></button></div>
+        <p className="disclaimer">The planning engine creates a blueprint only. It does not generate or execute project code yet.</p>
       </section> : <section className="content">
         <div className="eyebrow"><span/> YOUR WORKSPACE</div><h1>My <strong>projects.</strong></h1><p className="intro">Your product ideas, organized in one place.</p>
-        {projects.length === 0 ? <div className="empty"><FolderKanban size={30}/><b>No projects yet</b><small>Create your first project brief to get started.</small><button className="primary" onClick={() => setTab('build')}><Plus size={15}/> New project</button></div> : <div className="project-grid">{projects.map(p => <article className="project" key={p.id}><div><span>{p.kind}</span><small>{p.status}</small></div><h3>{p.name}</h3><p>{p.prompt}</p></article>)}</div>}
+        {projects.length === 0 ? <div className="empty"><FolderKanban size={30}/><b>No projects yet</b><small>Create your first project plan to get started.</small><button className="primary" onClick={() => setTab('build')}><Plus size={15}/> New project</button></div> : <div className="project-grid">{projects.map(p => <article className="project" key={p.id}><div><span>{p.kind}</span><small>{p.status}</small></div><h3>{p.name}</h3><p>{p.prompt}</p></article>)}</div>}
       </section>}
       <footer><span>PROMPTX AI</span><span>IMAGINE IT. PROMPT IT. BUILD IT.</span><span><Rocket size={12}/> BUILDING THE FUTURE</span></footer>
     </main>
