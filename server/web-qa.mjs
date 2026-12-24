@@ -66,8 +66,8 @@ export function validateWebProject(files) {
     return { status: 'failed', checks, issues, summary: 'The project has no HTML entry point.', testedFiles: paths.length };
   }
 
-  const hasTitle = /<title(?:\\s[^>]*)?>[\\s\\S]*?<\\/title>/i.test(html);
-  const hasViewport = /<meta\\s+[^>]*name\\s*=\\s*["']viewport["']/i.test(html);
+  const hasTitle = /<title(?:\s[^>]*)?>[\s\S]*?<\/title>/i.test(html);
+  const hasViewport = /<meta\s+[^>]*name\s*=\s*["']viewport["']/i.test(html);
   const hasLandmark = /<(main|header|nav|footer)\\b/i.test(html);
   add('Document title', hasTitle, hasTitle ? 'A page title is present.' : 'Add a descriptive <title> element.', 'warning');
   add('Responsive viewport', hasViewport, hasViewport ? 'Viewport metadata is present.' : 'Add a responsive viewport meta tag.', 'warning');
@@ -76,7 +76,7 @@ export function validateWebProject(files) {
   const cssPaths = paths.filter(path => path.endsWith('.css'));
   add('Local stylesheet', cssPaths.length > 0, cssPaths.length ? 'Found ' + cssPaths.length + ' CSS file(s).' : 'Add a local CSS stylesheet.');
   const refs = [];
-  for (const match of html.matchAll(/(?:src|href)\\s*=\\s*["']([^"']+)["']/gi)) refs.push(match[1]);
+  for (const match of html.matchAll(/(?:src|href)\s*=\s*["']([^"']+)["']/gi)) refs.push(match[1]);
   const missing = [];
   const unsafe = [];
   for (const reference of refs) {
