@@ -119,3 +119,10 @@ The workspace now includes a sign-in/create-account dialog, restores an existing
 Cloud sync is intentionally manual; editing or deleting a local project does not silently change the cloud copy. A local delete does not delete the cloud record. Use the cloud API with an authenticated session for cloud-side deletion when that UI is added.
 
 The interface requires the PostgreSQL account API described above to be deployed and configured. Until `DATABASE_URL` and `PROMPTX_ALLOWED_ORIGINS` are configured on the server, account requests will report that cloud storage is unavailable. This repository does not include a hosted database or production deployment credentials.
+
+
+## Account security checks
+
+The API uses separate in-memory request limits: authentication endpoints are limited to 10 requests per 15 minutes per source address, while ordinary API routes allow up to 240 requests per minute to avoid blocking normal project synchronization. These in-memory limits are a baseline for a single API process; multi-instance production deployments should use a shared rate-limit store and a trusted reverse-proxy configuration.
+
+The account helper tests run with `npm test` and cover session cookie flags, production Secure cookies, malformed cookie handling, and exact-origin validation. GitHub Actions runs these tests alongside JavaScript syntax checks and the frontend production build. Database-backed integration tests and production deployment checks are still outstanding.
