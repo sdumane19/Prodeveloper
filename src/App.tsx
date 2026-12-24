@@ -13,6 +13,7 @@ type Plan = {
   risks?: string[];
 };
 type Project = { id: number; name: string; kind: BuildType; prompt: string; status: string };
+type GeneratedFile = { path: string; language: string; purpose: string; content: string };
 
 const starters = [
   { title: 'Mobile app', icon: Smartphone, prompt: 'Build a mobile app with user accounts, a clean dashboard and useful everyday tools.' },
@@ -29,6 +30,8 @@ export default function App() {
   const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(false);
   const [plan, setPlan] = useState<Plan | null>(null);
+  const [generatedFiles, setGeneratedFiles] = useState<GeneratedFile[]>([]);
+  const [generating, setGenerating] = useState(false);
   const name = useMemo(() => prompt.trim().split(/\\s+/).slice(0, 4).join(' ') || 'New project', [prompt]);
 
   async function createProject() {
@@ -55,6 +58,29 @@ export default function App() {
       setNotice(error instanceof Error ? error.message : 'Could not connect to the planning service.');
     } finally {
       setLoading(false);
+    }
+  }
+
+
+  async function generateCode() {
+    if (!plan) return;
+    setGenerating(true);
+    setNotice("");
+    setGeneratedFiles([]);
+    try {
+      const response = await fetch("/api/generate", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ kind, prompt: prompt.trim(), plan })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || "Could not generate project files.");
+      setGeneratedFiles(data.files as GeneratedFile[]);
+      setNotice("Source files generated. Review them before exporting or building.");
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Could not connect to the code-generation service.");
+    } finally {
+      setGenerating(false);
     }
   }
 
@@ -88,6 +114,17 @@ export default function App() {
           {plan.architecture?.length ? <div className="plan-section"><b>TECHNICAL ARCHITECTURE</b><div className="architecture">{plan.architecture.map((a,i)=><div key={i}><strong>{a.name}</strong><span>{a.responsibility}</span></div>)}</div></div> : null}
           <div className="plan-section"><b>DEVELOPMENT MILESTONES</b><div className="milestones">{plan.milestones.map((m,i)=><article key={i}><div className="milestone-number">{String(i+1).padStart(2,'0')}</div><div><strong>{m.title}</strong><ul>{m.tasks.map((task,j)=><li key={j}>{task}</li>)}</ul></div></article>)}</div></div>
           {plan.risks?.length ? <div className="plan-section"><b>RISKS TO MANAGE</b><ul className="risk-list">{plan.risks.map((risk,i)=><li key={i}>{risk}</li>)}</ul></div> : null}
+        </div>}
+        {plan && <div className="generation-panel">
+          <div><div className="eyebrow"><span/> MILESTONE 3 · CODE GENERATION</div><h2>Turn this blueprint into source files.</h2><p>Generate a compact starter project. Files are shown for review and are not executed on the PROMPTX server.</p></div>
+          <button className="primary" onClick={generateCode} disabled={generating}><Cpu size={15}/> {generating ? "Generating files..." : "Generate source code"} <ArrowUpRight size={15}/></button>
+        </div>}
+        {generatedFiles.length > 0 && <div className="generated-panel">
+          <div className="section-heading"><b>GENERATED PROJECT FILES</b><span>{generatedFiles.length} files · review before use</span></div>
+          {generatedFiles.map((file,i)=><details className="generated-file" key={file.path} open={i===0}>
+            <summary><code>{file.path}</code><span>{file.language}</span></summary>
+            <p>{file.purpose}</p><pre><code>{file.content}</code></pre>
+          </details>)}
         </div>}
         <div className="section-heading"><b>START WITH A TEMPLATE</b><span>Choose a direction</span></div>
         <div className="starter-grid">{starters.map(item => <button className="starter" key={item.title} onClick={() => setPrompt(item.prompt)}><div><item.icon size={18}/></div><span><b>{item.title}</b><small>{item.prompt}</small></span><ChevronRight size={16}/></button>)}</div>
