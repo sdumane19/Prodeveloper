@@ -71,3 +71,4 @@ jobs:
           bash -n ops/backup-postgres.sh
           bash -n ops/verify-postgres-backup.sh
           bash -n ops/check-production-health.sh
+          bash -n ops/preflight-production.sh
