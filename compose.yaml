@@ -28,12 +28,23 @@ services:
       PROMPTX_BUILD_ENABLED: "false"
       DATABASE_URL: postgresql://promptx:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in your .env file}@db:5432/promptx
       PROMPTX_DB_SSL: "false"
-      PROMPTX_ALLOWED_ORIGINS: ${PROMPTX_ALLOWED_ORIGINS:-http://localhost:5173}
-    ports:
-      - "8787:8787"
+      PROMPTX_ALLOWED_ORIGINS: ${PROMPTX_ALLOWED_ORIGINS:-http://localhost:8080}
+    expose:
+      - "8787"
     depends_on:
       db:
         condition: service_healthy
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+    image: promptx-web:local
+    restart: unless-stopped
+    ports:
+      - "8080:80"
+    depends_on:
+      - api
 
 volumes:
   promptx_postgres_data:
