@@ -13,8 +13,9 @@ type Plan = {
   risks?: string[];
 };
 type ProjectVersion = { id: number; savedAt: number; label: string; plan: Plan; files: GeneratedFile[] };
-type Project = { id: number; name: string; kind: BuildType; prompt: string; status: string; plan: Plan; files: GeneratedFile[]; updatedAt: number; versions: ProjectVersion[] };
+type Project = { id: number; cloudId?: string; name: string; kind: BuildType; prompt: string; status: string; plan: Plan; files: GeneratedFile[]; updatedAt: number; versions: ProjectVersion[] };
 type GeneratedFile = { path: string; language: string; purpose: string; content: string };
+type AccountUser = { id: string; email: string; createdAt: string };
 type BuildResult = { status: 'passed' | 'failed'; engine: string; exitCode: number; durationMs: number; checks: { name: string; status: 'passed' | 'failed' | 'skipped'; details: string }[]; output: string };
 
 const starters = [
@@ -115,6 +116,13 @@ export default function App() {
     try { const saved = localStorage.getItem('promptx.projects.v1'); return saved ? JSON.parse(saved) as Project[] : []; } catch { return []; }
   });
   const [activeProjectId, setActiveProjectId] = useState<number | null>(null);
+  const [accountUser, setAccountUser] = useState<AccountUser | null>(null);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [accountMode, setAccountMode] = useState<'login' | 'register'>('login');
+  const [accountEmail, setAccountEmail] = useState('');
+  const [accountPassword, setAccountPassword] = useState('');
+  const [accountBusy, setAccountBusy] = useState(false);
+  const [cloudBusy, setCloudBusy] = useState(false);
   const [tab, setTab] = useState<'build' | 'projects'>('build');
   const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(false);
@@ -129,6 +137,10 @@ export default function App() {
   useEffect(() => {
     try { localStorage.setItem('promptx.projects.v1', JSON.stringify(projects)); } catch { setNotice('Storage is full. Export a project archive before saving more files.'); }
   }, [projects]);
+
+  useEffect(() => {
+    fetch('/api/auth/me', { credentials: 'same-origin' }).then(response => response.ok ? response.json() : null).then(data => { if (data?.user) setAccountUser(data.user as AccountUser); }).catch(() => {});
+  }, []);
 
   function storeProject(project: Project, label: string, addVersion = true) {
     setProjects(current => {
