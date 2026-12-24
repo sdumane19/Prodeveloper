@@ -239,3 +239,8 @@ The workspace can run generated local HTML/CSS/JavaScript inside an opaque-origi
 ## Project source editor
 
 Generated projects include an in-workspace source editor with a file explorer, editable source text, a bounded 50-step undo history, and explicit save. Saving edits updates the active local project and records a version-history snapshot when the project is already saved. Changes to generated HTML/CSS/JavaScript feed the restricted browser preview; edits to Godot files can be sent through the isolated build checks. This first editor is a lightweight text editor: syntax highlighting, language services, multi-file search, collaborative editing and cloud autosave are not included yet. Use project backup/export to keep an independent copy of important work.
+
+
+## AI-assisted source repair
+
+When a Godot QA run fails or the restricted web preview reports runtime errors, users can request an AI repair proposal. The server sends the project brief, approved plan, source files and bounded error context to the configured AI provider. The repair response is validated so it can replace only existing project files; it cannot add, rename or delete files. The workspace displays proposed file contents for review and applies them only after the user chooses **Apply reviewed changes**. Applying a repair clears the previous QA result so the project must be checked again. Repair is an AI suggestion, not a guarantee of correctness; keep backups and review changes before applying. The API key remains server-side.
