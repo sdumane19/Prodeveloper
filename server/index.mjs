@@ -334,7 +334,7 @@ async function handleAccountRoutes(req, res, url) {
       for (const file of files) {
         if (!file || typeof file.path !== 'string' || typeof file.content !== 'string' || typeof file.language !== 'string' || typeof file.purpose !== 'string') return send(res, 400, { error: 'INVALID_PROJECT_FILES', message: 'Project files are incomplete.' });
         const filePath = file.path;
-        if (filePath.length > 140 || filePath.startsWith('/') || filePath.includes('\\') || filePath.split('/').some(part => !part || part === '.' || part === '..' || part.startsWith('.')) || !/^[a-zA-Z0-9_./-]+$/.test(filePath) || /(^|\\/)(node_modules|\\.git|\\.env)(\\/|$)/i.test(filePath) || /(^|\\/)(secrets?|credentials?)(\\/|$)/i.test(filePath) || seen.has(filePath) || file.content.length > 16000) {
+        if (filePath.length > 140 || filePath.startsWith('/') || filePath.includes('\\') || filePath.split('/').some(part => !part || part === '.' || part === '..' || part.startsWith('.')) || !/^[a-zA-Z0-9_./-]+$/.test(filePath) || filePath.split('/').some(part => ['node_modules', '.git', '.env', 'secret', 'secrets', 'credential', 'credentials'].includes(part.toLowerCase())) || seen.has(filePath) || file.content.length > 16000) {
           return send(res, 400, { error: 'UNSAFE_PROJECT_FILE', message: 'A project file has an unsafe path, duplicate name or exceeds the size limit.' });
         }
         seen.add(filePath); total += file.content.length;
@@ -390,7 +390,7 @@ async function handleAccountRoutes(req, res, url) {
       const treeData = await treeResponse.json();
       if (treeData.truncated) return send(res, 413, { error: 'GITHUB_TREE_TOO_LARGE', message: 'This repository is too large to pull in one operation.' });
       const supportedExtensions = new Set(['js','mjs','cjs','ts','tsx','jsx','html','css','json','gd','tscn','godot','md','py','txt','yml','yaml','toml','xml','svg']);
-      const safeFiles = (treeData.tree || []).filter(item => item.type === 'blob' && typeof item.path === 'string' && item.path.length <= 140 && !item.path.startsWith('/') && !item.path.includes('\\\\') && !item.path.split('/').some(part => !part || part === '.' || part === '..' || part.startsWith('.')) && /^[a-zA-Z0-9_./-]+$/.test(item.path) && !/(^|\\/)(node_modules|\\.git|\\.env|secrets?|credentials?)(\\/|$)/i.test(item.path) && supportedExtensions.has(item.path.split('.').pop().toLowerCase()) && Number(item.size) <= 16000);
+      const safeFiles = (treeData.tree || []).filter(item => item.type === 'blob' && typeof item.path === 'string' && item.path.length <= 140 && !item.path.startsWith('/') && !item.path.includes('\\\\') && !item.path.split('/').some(part => !part || part === '.' || part === '..' || part.startsWith('.')) && /^[a-zA-Z0-9_./-]+$/.test(item.path) && !item.path.split('/').some(part => ['node_modules', '.git', '.env', 'secret', 'secrets', 'credential', 'credentials'].includes(part.toLowerCase())) && supportedExtensions.has(item.path.split('.').pop().toLowerCase()) && Number(item.size) <= 16000);
       if (safeFiles.length > 8) return send(res, 413, { error: 'TOO_MANY_PROJECT_FILES', message: 'This first version can pull up to 8 source files. Reduce the repository contents and try again.' });
       if (safeFiles.length < 2) return send(res, 409, { error: 'NOT_ENOUGH_PROJECT_FILES', message: 'The repository must contain at least 2 supported source files.' });
       const totalSize = safeFiles.reduce((sum, item) => sum + Number(item.size || 0), 0);
