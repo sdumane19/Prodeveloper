@@ -1,4 +1,5 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { apiFetch } from './lib/api';
 import { Activity, ArrowUpRight, Bot, Check, ChevronRight, Code2, Command, Cpu, Database, FileCode2, FolderKanban, Gamepad2, Globe2, History, Layers3, Pencil, Plus, RefreshCw, Rocket, Save, Server, ShieldCheck, Smartphone, Sparkles, Trash2, Undo2, WandSparkles } from 'lucide-react';
 
 type BuildType = 'App' | 'Website' | '2D Game' | '3D Game';
@@ -233,7 +234,7 @@ export default function App() {
     if (!selectedEditorFile || !plan || !regenerationInstruction.trim() || editorDirty || regeneratingFile) return;
     setRegeneratingFile(true); setNotice('');
     try {
-      const response = await fetch('/api/regenerate-file', {
+      const response = await apiFetch('/api/regenerate-file', {
         method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ prompt: prompt.trim(), kind, plan, files: generatedFiles, targetPath: selectedEditorFile.path, instruction: regenerationInstruction.trim() })
       });
@@ -278,12 +279,12 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    fetch('/api/auth/me', { credentials: 'same-origin' }).then(response => response.ok ? response.json() : null).then(data => { if (data?.user) setAccountUser(data.user as AccountUser); }).catch(() => {});
+    apiFetch('/api/auth/me', { credentials: 'same-origin' }).then(response => response.ok ? response.json() : null).then(data => { if (data?.user) setAccountUser(data.user as AccountUser); }).catch(() => {});
   }, []);
 
   useEffect(() => {
     if (!accountUser) { setGithubConnection(null); setGithubRepos([]); return; }
-    fetch('/api/integrations/github/status', { credentials: 'same-origin' }).then(r => r.ok ? r.json() : null).then(data => { if (data) setGithubConnection(data.connection || null); }).catch(() => {});
+    apiFetch('/api/integrations/github/status', { credentials: 'same-origin' }).then(r => r.ok ? r.json() : null).then(data => { if (data) setGithubConnection(data.connection || null); }).catch(() => {});
   }, [accountUser]);
 
   useEffect(() => {
@@ -297,7 +298,7 @@ export default function App() {
     if (!accountUser) { setNotice('Sign in to PROMPTX before connecting GitHub.'); setAccountOpen(true); return; }
     setGithubBusy(true);
     try {
-      const response = await fetch('/api/integrations/github/connect', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: '{}' });
+      const response = await apiFetch('/api/integrations/github/connect', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: '{}' });
       const data = await response.json();
       if (!response.ok) throw new Error(data.message || 'GitHub connection is unavailable.');
       window.location.assign(data.authorizationUrl);
@@ -307,7 +308,7 @@ export default function App() {
   async function loadGitHubRepositories() {
     setGithubBusy(true);
     try {
-      const response = await fetch('/api/integrations/github/repositories', { credentials: 'same-origin' });
+      const response = await apiFetch('/api/integrations/github/repositories', { credentials: 'same-origin' });
       const data = await response.json();
       if (!response.ok) throw new Error(data.message || 'Could not load repositories.');
       setGithubRepos(data.repositories || []);
@@ -318,7 +319,7 @@ export default function App() {
   async function createGitHubRepository() {
     setGithubBusy(true);
     try {
-      const response = await fetch('/api/integrations/github/repositories/create', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: githubRepoName }) });
+      const response = await apiFetch('/api/integrations/github/repositories/create', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: githubRepoName }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.message || 'Could not create repository.');
       setGithubRepoName(''); setNotice('Created ' + data.repository.fullName + ' on GitHub.');
@@ -331,7 +332,7 @@ export default function App() {
     if (!project || !project.files?.length) { setNotice('Open a project with generated source files before publishing.'); return; }
     setGithubBusy(true);
     try {
-      const response = await fetch('/api/integrations/github/repositories/publish', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ fullName, projectName: project.name, files: project.files }) });
+      const response = await apiFetch('/api/integrations/github/repositories/publish', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ fullName, projectName: project.name, files: project.files }) });
       const data = await response.json();
       if (!response.ok) throw new Error((data.message || 'Could not publish project.') + (Number.isInteger(data.published) && data.published > 0 ? ' Published ' + data.published + ' file(s) before the error.' : ''));
       setNotice('Published ' + data.published + ' files to ' + data.repository + ' (' + data.branch + ').');
@@ -344,7 +345,7 @@ export default function App() {
     if (!project) { setNotice('Open or create a project before pulling source from GitHub.'); return; }
     setGithubBusy(true);
     try {
-      const response = await fetch('/api/integrations/github/repositories/pull', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ fullName }) });
+      const response = await apiFetch('/api/integrations/github/repositories/pull', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ fullName }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.message || 'Could not pull project files.');
       const baseline = { repository: fullName, branch: data.branch, syncedAt: Date.now(), files: data.files.map((file: GeneratedFile & { sha: string }) => ({ path: file.path, sha: file.sha, content: file.content })) };
@@ -363,7 +364,7 @@ export default function App() {
     if (!project.githubSync || project.githubSync.repository !== fullName) { setNotice('Pull this repository once to establish a safe comparison baseline before syncing.'); return; }
     setGithubBusy(true);
     try {
-      const response = await fetch('/api/integrations/github/repositories/pull', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ fullName }) });
+      const response = await apiFetch('/api/integrations/github/repositories/pull', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ fullName }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.message || 'Could not compare GitHub source.');
       const baseline = new Map(project.githubSync.files.map(file => [file.path, file]));
@@ -402,11 +403,11 @@ export default function App() {
     setGithubBusy(true);
     try {
       if (preview.pushFiles.length) {
-        const response = await fetch('/api/integrations/github/repositories/sync', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ fullName: preview.repository, branch: preview.branch, expectedHeadSha: preview.headSha, files: preview.pushFiles }) });
+        const response = await apiFetch('/api/integrations/github/repositories/sync', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ fullName: preview.repository, branch: preview.branch, expectedHeadSha: preview.headSha, files: preview.pushFiles }) });
         const data = await response.json();
         if (!response.ok) throw new Error(data.message || 'GitHub rejected the sync. Refresh the preview and try again.');
       }
-      const pullResponse = await fetch('/api/integrations/github/repositories/pull', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ fullName: preview.repository }) });
+      const pullResponse = await apiFetch('/api/integrations/github/repositories/pull', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ fullName: preview.repository }) });
       const pulled = await pullResponse.json();
       if (!pullResponse.ok) throw new Error(pulled.message || 'Changes were pushed, but the refreshed project could not be loaded. Pull source to refresh.');
       const baseline = { repository: preview.repository, branch: pulled.branch, syncedAt: Date.now(), files: pulled.files.map((file: GeneratedFile & { sha: string }) => ({ path: file.path, sha: file.sha, content: file.content })) };
@@ -421,7 +422,7 @@ export default function App() {
   async function disconnectGitHub() {
     setGithubBusy(true);
     try {
-      const response = await fetch('/api/integrations/github/disconnect', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: '{}' });
+      const response = await apiFetch('/api/integrations/github/disconnect', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: '{}' });
       if (!response.ok) throw new Error('Could not disconnect GitHub.');
       setGithubConnection(null); setGithubRepos([]); setNotice('GitHub disconnected.');
     } catch (error) { setNotice(error instanceof Error ? error.message : 'Could not disconnect GitHub.'); }
@@ -467,7 +468,7 @@ export default function App() {
       }
       setCloudBusy(true);
       try {
-        const response = await fetch('/api/projects/' + encodeURIComponent(project.cloudId), {
+        const response = await apiFetch('/api/projects/' + encodeURIComponent(project.cloudId), {
           method: 'DELETE', credentials: 'same-origin',
           headers: { 'content-type': 'application/json' }, body: '{}'
         });
@@ -530,7 +531,7 @@ export default function App() {
   async function submitAccount(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setAccountBusy(true); setNotice('');
     try {
-      const response = await fetch(accountMode === 'register' ? '/api/auth/register' : '/api/auth/login', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: accountEmail, password: accountPassword }) });
+      const response = await apiFetch(accountMode === 'register' ? '/api/auth/register' : '/api/auth/login', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: accountEmail, password: accountPassword }) });
       const data = await response.json(); if (!response.ok) throw new Error(data.message || 'Account request failed.');
       setAccountUser(data.user as AccountUser); setAccountPassword(''); setAccountOpen(false);
       setNotice(accountMode === 'register' ? 'Account created. You are signed in.' : 'Welcome back. You are signed in.');
@@ -540,7 +541,7 @@ export default function App() {
 
   async function signOut() {
     setAccountBusy(true);
-    try { const response = await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: '{}' }); if (!response.ok) throw new Error('Could not sign out.'); setAccountUser(null); setNotice('Signed out. Your local projects remain on this device.'); }
+    try { const response = await apiFetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: '{}' }); if (!response.ok) throw new Error('Could not sign out.'); setAccountUser(null); setNotice('Signed out. Your local projects remain on this device.'); }
     catch (error) { setNotice(error instanceof Error ? error.message : 'Could not sign out.'); } finally { setAccountBusy(false); }
   }
 
@@ -551,14 +552,14 @@ export default function App() {
       const synced: Project[] = [];
       for (const project of [...projects]) {
         const payload = JSON.stringify({ project });
-        let response = await fetch(project.cloudId ? '/api/projects/' + project.cloudId : '/api/projects', { method: project.cloudId ? 'PUT' : 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: payload });
+        let response = await apiFetch(project.cloudId ? '/api/projects/' + project.cloudId : '/api/projects', { method: project.cloudId ? 'PUT' : 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: payload });
         if (response.status === 404 && project.cloudId) {
-          response = await fetch('/api/projects', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: payload });
+          response = await apiFetch('/api/projects', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: payload });
         }
         const data = await response.json(); if (!response.ok) throw new Error(data.message || 'A project could not be synced.');
         synced.push({ ...project, cloudId: data.saved.id });
       }
-      const response = await fetch('/api/projects', { credentials: 'same-origin' }); const data = await response.json();
+      const response = await apiFetch('/api/projects', { credentials: 'same-origin' }); const data = await response.json();
       if (!response.ok) throw new Error(data.message || 'Could not load cloud projects.');
       const remote: Project[] = (data.projects || []).map((item: { id: string; project: Project }) => ({ ...item.project, cloudId: item.id }));
       remote.forEach(item => { if (!synced.some(local => local.cloudId === item.cloudId)) synced.push(item); });
@@ -574,7 +575,7 @@ export default function App() {
     setNotice('');
     setPlan(null);
     try {
-      const response = await fetch('/api/plan', {
+      const response = await apiFetch('/api/plan', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ kind, prompt: prompt.trim() })
@@ -602,7 +603,7 @@ export default function App() {
     setGenerating(true); setNotice(''); setGeneratedFiles([]); setGenerationReport(null);
     setGenerationProgress({ jobId: '', status: 'running', phase: 'queued', message: 'Starting your build…', progress: 2, stages: [] });
     try {
-      const response = await fetch('/api/generate', {
+      const response = await apiFetch('/api/generate', {
         method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ kind, prompt: prompt.trim(), plan })
       });
@@ -614,7 +615,7 @@ export default function App() {
       let completedResult: { files: GeneratedFile[]; generationReport: GenerationReport } | null = null;
       while (!completedResult) {
         await new Promise(resolve => window.setTimeout(resolve, 1000));
-        const statusResponse = await fetch('/api/generation-jobs/' + encodeURIComponent(jobId), { cache: 'no-store' });
+        const statusResponse = await apiFetch('/api/generation-jobs/' + encodeURIComponent(jobId), { cache: 'no-store' });
         const statusData = await statusResponse.json();
         if (!statusResponse.ok) throw new Error(statusData.message || 'Could not read generation progress.');
         setGenerationProgress({ jobId, status: statusData.status, phase: statusData.phase, message: statusData.message, progress: statusData.progress, stages: statusData.stages || [] });
@@ -659,7 +660,7 @@ export default function App() {
     if (!generatedFiles.length || !['App', 'Website'].includes(kind) || webQALoading) return;
     setWebQALoading(true); setWebQA(null); setNotice('');
     try {
-      const response = await fetch('/api/qa', {
+      const response = await apiFetch('/api/qa', {
         method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ kind, files: generatedFiles })
       });
@@ -679,7 +680,7 @@ export default function App() {
     setRepairResult(null);
     setNotice('');
     try {
-      const response = await fetch('/api/build', {
+      const response = await apiFetch('/api/build', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ kind, files: generatedFiles })
@@ -703,7 +704,7 @@ export default function App() {
       ? buildResult.checks.filter(check => check.status !== 'passed')
       : previewErrors.map(error => ({ name: 'Browser preview runtime', status: 'failed', details: error.message + (error.source ? ' · ' + error.source : '') }));
     try {
-      const response = await fetch('/api/repair', {
+      const response = await apiFetch('/api/repair', {
         method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ prompt, kind, plan, files: generatedFiles, checks, output: buildResult?.output || '' })
       });
@@ -732,7 +733,7 @@ export default function App() {
   async function refreshSystemHealth() {
     setSystemLoading(true); setSystemError('');
     try {
-      const response = await fetch('/api/health', { credentials: 'same-origin', cache: 'no-store' });
+      const response = await apiFetch('/api/health', { credentials: 'same-origin', cache: 'no-store' });
       const data = await response.json();
       if (!response.ok && response.status !== 503) throw new Error(data.message || 'Health check request failed.');
       setSystemHealth(data as SystemHealth); setSystemCheckedAt(Date.now());
