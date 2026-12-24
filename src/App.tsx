@@ -270,6 +270,23 @@ export default function App() {
     finally { setGithubBusy(false); }
   }
 
+  async function pullGitHubProject(fullName: string) {
+    const project = projects.find(item => item.id === activeProjectId);
+    if (!project) { setNotice('Open or create a project before pulling source from GitHub.'); return; }
+    setGithubBusy(true);
+    try {
+      const response = await fetch('/api/integrations/github/repositories/pull', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ fullName }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || 'Could not pull project files.');
+      const updated = { ...project, files: data.files, updatedAt: Date.now(), status: 'Imported from GitHub' };
+      storeProject(updated, 'Pulled from ' + fullName);
+      setGeneratedFiles(data.files);
+      setPlan(project.plan);
+      setNotice('Pulled ' + data.count + ' files from ' + fullName + ' (' + data.branch + ').');
+    } catch (error) { setNotice(error instanceof Error ? error.message : 'Could not pull project files.'); }
+    finally { setGithubBusy(false); }
+  }
+
   async function disconnectGitHub() {
     setGithubBusy(true);
     try {
@@ -636,7 +653,8 @@ export default function App() {
           {githubConnection && <div className="github-repo-create"><input value={githubRepoName} onChange={event => setGithubRepoName(event.target.value)} placeholder="New public repository name" maxLength={100}/><button onClick={createGitHubRepository} disabled={githubBusy || !githubRepoName.trim()}>Create repository</button><button onClick={loadGitHubRepositories} disabled={githubBusy}>Refresh list</button></div>}
           {githubRepos.length > 0 && <ul className="github-repo-list">{githubRepos.map(repo => <li key={repo.id}><a href={repo.url} target="_blank" rel="noreferrer">{repo.fullName}</a><small>Updated {new Date(repo.updatedAt).toLocaleDateString()}</small></li>)}</ul>}
           {githubConnection && <div className="github-publish-list"><strong>Publish active project</strong>{projects.filter(project => project.id === activeProjectId && project.files?.length > 0).length === 0 ? <small>Open a project with generated source files first.</small> : githubRepos.length === 0 ? <small>Create or refresh a public repository to publish into.</small> : githubRepos.map(repo => <div className="github-publish-row" key={'publish-' + repo.id}><span>{repo.fullName}</span><button onClick={() => publishActiveProject(repo.fullName)} disabled={githubBusy}>{githubBusy ? 'Publishing…' : 'Publish source'}</button></div>)}</div>}
-          <small className="github-note">Public repositories only. Publishing creates one Git commit per file; pulling and two-way sync are next.</small>
+          <div className="github-pull-list"><strong>Pull into active project</strong>{githubRepos.map(repo => <div className="github-publish-row" key={'pull-' + repo.id}><span>{repo.fullName}</span><button onClick={() => pullGitHubProject(repo.fullName)} disabled={githubBusy || !projects.some(project => project.id === activeProjectId)}>{githubBusy ? 'Working…' : 'Pull source'}</button></div>)}</div>
+          <small className="github-note">Public repositories only. Pulling replaces the active project's generated file list. Review and save a backup first if you need to preserve local edits.</small>
         </section>
         {projects.length === 0 ? <div className="empty"><FolderKanban size={30}/><b>No projects yet</b><small>Create your first project plan to get started.</small></div> : <div className="project-grid">{projects.map(p => <article className="project" key={p.id}><div><span>{p.kind}</span><small>{p.status}</small></div><h3>{p.name}</h3><p>{p.prompt}</p><div className="project-meta"><span>Updated {new Date(p.updatedAt).toLocaleString()}</span><span>{p.files?.length || 0} files · {p.versions?.length || 0} versions</span></div><div className="project-actions"><button onClick={() => openProject(p)}><FolderKanban size={13}/> Open</button><button onClick={() => renameProject(p)}><Pencil size={13}/> Rename</button><button onClick={() => exportProjectBackup(p)}><ArrowUpRight size={13}/> Backup</button><button onClick={() => deleteProject(p)}><Trash2 size={13}/> Delete</button></div>{p.versions?.length > 0 && <details className="version-list"><summary><History size={13}/> Version history ({p.versions.length})</summary>{[...p.versions].reverse().map(v => <div className="version-row" key={v.id}><span><b>{v.label}</b><small>{new Date(v.savedAt).toLocaleString()} · {v.files.length} files</small></span><button onClick={() => restoreVersion(p, v)}>Restore</button></div>)}</details>}</article>)}</div>}
       </section> : <section className="content">
