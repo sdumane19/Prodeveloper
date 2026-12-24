@@ -153,7 +153,7 @@ export default function App() {
           </details>)}
         </div>}
         {generatedFiles.length > 0 && (kind === '2D Game' || kind === '3D Game') && <div className="build-runner-panel">
-          <div><div className="eyebrow"><span/> MILESTONE 4 · ISOLATED BUILD RUNNER</div><h2>Validate this Godot project.</h2><p>Runs in a separate Docker container with no network, limited CPU and memory, and a temporary project folder.</p></div>
+          <div><div className="eyebrow"><span/> MILESTONE 4 · ISOLATED BUILD RUNNER</div><h2>Run automated project QA.</h2><p>Checks project configuration, the main scene and scene resources, then runs Godot headless validation in the isolated runner.</p></div>
           <button className="primary" onClick={buildProject} disabled={building}><Rocket size={15}/> {building ? 'Building safely...' : 'Run isolated build check'}</button>
         </div>}
         {buildResult && <div className={buildResult.status === 'passed' ? 'build-result passed' : 'build-result failed'}>
@@ -164,7 +164,7 @@ export default function App() {
         <div className="section-heading"><b>START WITH A TEMPLATE</b><span>Choose a direction</span></div>
         <div className="starter-grid">{starters.map(item => <button className="starter" key={item.title} onClick={() => setPrompt(item.prompt)}><div><item.icon size={18}/></div><span><b>{item.title}</b><small>{item.prompt}</small></span><ChevronRight size={16}/></button>)}</div>
         <div className="roadmap-strip"><div><Cpu size={18}/></div><span><b>From prompt to production</b><small>Plan → generate source → build in isolation → preview → test → export.</small></span><button onClick={() => setNotice('Roadmap: ' + roadmap.join(' → '))}>View roadmap <ArrowUpRight size={14}/></button></div>
-        <p className="disclaimer">PROMPTX can now generate starter source files. Generated files are review-only and are not executed on the server.</p>
+        <p className="disclaimer">PROMPTX generates reviewable source files and can run isolated Godot validation when a trusted runner is configured. A graphical live preview is not available yet.</p>
       </section> : <section className="content">
         <div className="eyebrow"><span/> YOUR WORKSPACE</div><h1>My <strong>projects.</strong></h1><p className="intro">Your product ideas, organized in one place.</p>
         {projects.length === 0 ? <div className="empty"><FolderKanban size={30}/><b>No projects yet</b><small>Create your first project plan to get started.</small><button className="primary" onClick={() => setTab('build')}><Plus size={15}/> New project</button></div> : <div className="project-grid">{projects.map(p => <article className="project" key={p.id}><div><span>{p.kind}</span><small>{p.status}</small></div><h3>{p.name}</h3><p>{p.prompt}</p></article>)}</div>}
