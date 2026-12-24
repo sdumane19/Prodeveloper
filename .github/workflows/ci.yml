@@ -79,7 +79,7 @@ jobs:
           env_file="$(mktemp)"
           trap 'rm -f "$env_file"' EXIT
           cat > "$env_file" <<'EOF'
-          POSTGRES_PASSWORD=promptx_ci_password_1234567890_abcdefgh
+          POSTGRES_PASSWORD=PromptxCIPassword1234567890abcdefgh
           PROMPTX_ALLOWED_ORIGINS=https://promptx.example
           PROMPTX_IMAGE_TAG=sha-abcdef0
           PROMPTX_WEB_PORT=8080
