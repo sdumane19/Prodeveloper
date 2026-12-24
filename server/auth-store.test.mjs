@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  checkAuthStore,
   clearSessionCookie,
   isSameOriginRequest,
   readSessionCookie,
@@ -61,4 +62,9 @@ test('origin validation falls back to exact request host when no allowlist is co
   } finally {
     if (previous !== undefined) process.env.PROMPTX_ALLOWED_ORIGINS = previous;
   }
+});
+
+
+test('database readiness reports unavailable when no pool is initialized', async () => {
+  assert.deepEqual(await checkAuthStore(), { configured: false, connected: false });
 });
