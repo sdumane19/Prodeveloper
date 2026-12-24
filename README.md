@@ -337,3 +337,10 @@ This is release automation and launch preparation, not a claim of a live public 
 The frontend now includes a web-app manifest, PROMPTX SVG icon, mobile web-app metadata and a production-only service-worker registration. The service worker caches the application shell and fingerprinted frontend assets, and provides an offline navigation fallback. It deliberately does not intercept or cache API traffic, account responses, project data, generated code or credentials. Offline mode is therefore limited to loading the shell; server-backed features still require a connection. See `docs/MOBILE_APP_FOUNDATION.md` for the install and verification checklist.
 
 This milestone is a PWA foundation, not native Android/iOS packaging. Capacitor wrappers, platform-ready raster icon sets, native signing, device testing and store release configuration remain future work.
+
+
+### Milestone 23 — Capacitor native-shell preparation
+
+The repository now declares aligned Capacitor 8.7.x Core, Android and iOS packages, the local Capacitor CLI, a `capacitor.config.ts` targeting the Vite `dist` output, and scripts to add/sync/open native platform projects. The TypeScript Vite client declaration was also added to keep the PWA production build type-safe. See `docs/CAPACITOR_SETUP.md` for native project generation and required integration gates.
+
+The Android and iOS project folders have not yet been generated or device-tested. Native API routing and authentication are not ready: the current workspace uses same-origin `/api` requests and browser session cookies, which need a dedicated mobile-safe API/auth design before packaged apps can sign in or sync. No app-store build or release is claimed.
