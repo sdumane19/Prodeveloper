@@ -145,8 +145,8 @@ function validateGeneratedFiles(result, kind) {
   for (const file of result.files) {
     if (!file || typeof file.path !== "string" || typeof file.content !== "string" || typeof file.language !== "string" || typeof file.purpose !== "string") throw new Error("AI_INVALID_FILES");
     const path = file.path;
-    if (path.length > 140 || path.startsWith("/") || path.includes("\\\\") || path.split("/").some(part => !part || part === "." || part === ".." || part.startsWith("."))) throw new Error("AI_UNSAFE_PATH");
-    if (!/^[a-zA-Z0-9_./-]+$/.test(path) || /(^|\\/)(node_modules|\\.git|\\.env)(\\/|$)/i.test(path) || /(^|\\/)(secrets?|credentials?)(\\/|$)/i.test(path)) throw new Error("AI_UNSAFE_PATH");
+    if (path.length > 140 || path.startsWith("/") || path.includes("\\") || path.split("/").some(part => !part || part === "." || part === ".." || part.startsWith("."))) throw new Error("AI_UNSAFE_PATH");
+    if (!/^[a-zA-Z0-9_./-]+$/.test(path) || /(^|\/)(node_modules|\.git|\.env)(\/|$)/i.test(path) || /(^|\/)(secrets?|credentials?)(\/|$)/i.test(path)) throw new Error("AI_UNSAFE_PATH");
     if (seen.has(path)) throw new Error("AI_DUPLICATE_PATH");
     seen.add(path);
     if (file.content.length > 16000) throw new Error("AI_FILE_TOO_LARGE");
@@ -166,7 +166,7 @@ function validateGeneratedFiles(result, kind) {
         { name: "Semantic HTML entry point", passed: has("index.html"), required: true },
         { name: "Local stylesheet", passed: paths.some(path => path.endsWith(".css")), required: true },
         { name: "Project documentation", passed: has("README.md"), required: false },
-        { name: "Interactive behavior", passed: paths.some(path => /\\.(js|ts|tsx|jsx)$/.test(path)), required: false }
+        { name: "Interactive behavior", passed: paths.some(path => /\.(js|ts|tsx|jsx)$/.test(path)), required: false }
       ];
   if (checks.some(check => check.required && !check.passed)) throw new Error("AI_INCOMPLETE_PROJECT");
   return {
