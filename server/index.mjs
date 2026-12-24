@@ -326,7 +326,7 @@ async function handleAccountRoutes(req, res, url) {
       const fullName = typeof body.fullName === 'string' ? body.fullName.trim() : '';
       const projectName = typeof body.projectName === 'string' ? body.projectName.trim().slice(0, 100) : 'PROMPTX project';
       const files = body.files;
-      if (!/^[A-Za-z0-9_.-]{1,39}\\/[A-Za-z0-9_.-]{1,100}$/.test(fullName) || !Array.isArray(files) || files.length < 2 || files.length > 8) {
+      if (!/^[A-Za-z0-9_.-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/.test(fullName) || !Array.isArray(files) || files.length < 2 || files.length > 8) {
         return send(res, 400, { error: 'INVALID_PUBLISH_REQUEST', message: 'Choose a repository and provide 2–8 project files.' });
       }
       let total = 0;
@@ -334,7 +334,7 @@ async function handleAccountRoutes(req, res, url) {
       for (const file of files) {
         if (!file || typeof file.path !== 'string' || typeof file.content !== 'string' || typeof file.language !== 'string' || typeof file.purpose !== 'string') return send(res, 400, { error: 'INVALID_PROJECT_FILES', message: 'Project files are incomplete.' });
         const filePath = file.path;
-        if (filePath.length > 140 || filePath.startsWith('/') || filePath.includes('\\\\') || filePath.split('/').some(part => !part || part === '.' || part === '..' || part.startsWith('.')) || !/^[a-zA-Z0-9_./-]+$/.test(filePath) || /(^|\\/)(node_modules|\\.git|\\.env)(\\/|$)/i.test(filePath) || /(^|\\/)(secrets?|credentials?)(\\/|$)/i.test(filePath) || seen.has(filePath) || file.content.length > 16000) {
+        if (filePath.length > 140 || filePath.startsWith('/') || filePath.includes('\\') || filePath.split('/').some(part => !part || part === '.' || part === '..' || part.startsWith('.')) || !/^[a-zA-Z0-9_./-]+$/.test(filePath) || /(^|\\/)(node_modules|\\.git|\\.env)(\\/|$)/i.test(filePath) || /(^|\\/)(secrets?|credentials?)(\\/|$)/i.test(filePath) || seen.has(filePath) || file.content.length > 16000) {
           return send(res, 400, { error: 'UNSAFE_PROJECT_FILE', message: 'A project file has an unsafe path, duplicate name or exceeds the size limit.' });
         }
         seen.add(filePath); total += file.content.length;
