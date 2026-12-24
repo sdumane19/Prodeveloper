@@ -201,6 +201,7 @@ const server = http.createServer(async (req, res) => {
     const prompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
     const kind = typeof body.kind === 'string' ? body.kind.trim() : '';
     if (url.pathname === '/api/build') {
+      if (process.env.PROMPTX_BUILD_ENABLED !== 'true') return send(res, 503, { error: 'BUILD_RUNNER_DISABLED', message: 'The isolated build runner is disabled. Enable it only after Docker is configured and reviewed.' });
       if (!['2D Game', '3D Game'].includes(kind)) return send(res, 400, { error: 'INVALID_PROJECT_TYPE', message: 'The isolated runner currently supports Godot 2D and 3D game projects only.' });
       const build = await runIsolatedBuild(body.files, kind);
       return send(res, 200, { build });
@@ -239,7 +240,8 @@ const server = http.createServer(async (req, res) => {
       DOCKER_START_FAILED: 'The isolated build container could not be started.',
       BUILD_TIMEOUT: 'The isolated build exceeded its time limit.',
       BUILD_RUNNER_NOT_CONFIGURED: 'Set PROMPTX_GODOT_RUNNER_IMAGE to a trusted Godot 4 runner image.',
-      BUILD_TYPE_NOT_READY: 'This project type does not have an isolated build environment yet.'
+      BUILD_TYPE_NOT_READY: 'This project type does not have an isolated build environment yet.',
+      BUILD_RUNNER_DISABLED: 'The isolated build runner is disabled. Enable it only after Docker is configured and reviewed.'
     };
     console.error('PROMPTX request failed:', error.message);
     return send(res, status, { error: error.message || 'PLAN_FAILED', message: messages[error.message] || 'Could not create the plan. Please try again.' });
