@@ -244,3 +244,17 @@ Generated projects include an in-workspace source editor with a file explorer, e
 ## AI-assisted source repair
 
 When a Godot QA run fails or the restricted web preview reports runtime errors, users can request an AI repair proposal. The server sends the project brief, approved plan, source files and bounded error context to the configured AI provider. The repair response is validated so it can replace only existing project files; it cannot add, rename or delete files. The workspace displays proposed file contents for review and applies them only after the user chooses **Apply reviewed changes**. Applying a repair clears the previous QA result so the project must be checked again. Repair is an AI suggestion, not a guarantee of correctness; keep backups and review changes before applying. The API key remains server-side.
+
+
+## GitHub OAuth integration (public repository access)
+
+PROMPTX includes a server-side GitHub OAuth foundation for signed-in users. Configure a GitHub OAuth App with the callback URL set to `https://YOUR_DOMAIN/api/integrations/github/callback`, then set `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_OAUTH_REDIRECT_URI`, and a stable 32-byte hexadecimal `GITHUB_TOKEN_ENCRYPTION_KEY` in the API host's secret manager. Generate the encryption key with `openssl rand -hex 32`. Never put these values in frontend environment variables or commit real secrets. If the encryption key is lost or rotated without re-encrypting stored tokens, existing connections cannot be used.
+
+The OAuth flow uses a random, single-use state value stored against the signed-in PROMPTX user with a 10-minute expiry. Access tokens are encrypted at rest using AES-256-GCM and are never returned to the browser. The initial permission is `public_repo`; the repository browser lists public repositories only. Endpoints are:
+- `POST /api/integrations/github/connect` — create a short-lived OAuth authorization URL.
+- `GET /api/integrations/github/callback` — verify and consume OAuth state, exchange the code and save the encrypted connection.
+- `GET /api/integrations/github/status` — read the connected GitHub username.
+- `GET /api/integrations/github/repositories` — list up to 50 recently updated public repositories.
+- `POST /api/integrations/github/disconnect` — remove the stored connection.
+
+This is the first integration layer, not full source synchronization: repository creation, commits/push, pull, private repository access, GitHub App installation, and production OAuth verification are not included yet. The API requires PostgreSQL and HTTPS in production. Test with a dedicated GitHub OAuth App and test account before enabling it for users.
