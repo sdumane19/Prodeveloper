@@ -222,8 +222,12 @@ export default function App() {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.message || 'Could not create the plan.');
-      setPlan(data.plan as Plan);
-      setProjects(items => [{ id: Date.now(), name: data.plan.projectName || name, kind, prompt: prompt.trim(), status: 'Plan ready' }, ...items]);
+      const createdPlan = data.plan as Plan;
+      const newProject: Project = { id: Date.now(), name: createdPlan.projectName || name, kind, prompt: prompt.trim(), status: 'Plan ready', plan: createdPlan, files: [], updatedAt: Date.now(), versions: [] };
+      setPlan(createdPlan);
+      setGeneratedFiles([]);
+      setActiveProjectId(newProject.id);
+      storeProject(newProject, 'Plan created');
       setNotice('Your project plan is ready. You can now generate its starter source files.');
       setTab('build');
     } catch (error) {
