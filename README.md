@@ -367,3 +367,7 @@ Validation: run `npm run build` and `npm run test:e2e`, then verify navigation, 
 The Playwright browser suite now exercises a complete mocked user journey: submit a project brief, receive and render a structured plan, start source generation, poll the generation job to completion, inspect the generated source, reload the workspace, and confirm the project remains available in local storage. Additional browser checks verify that a planning-service error is shown without presenting a false successful plan, and that the mobile Build/Projects navigation switches views at a phone-sized viewport.
 
 The tests use controlled API responses; they do not call a live AI provider, prove model output quality, validate production database persistence, or replace native Android/iOS device testing. Cloud account and project endpoints still require a configured PostgreSQL service and real signed-in test account for a production integration test.
+
+## Production security
+
+Before deployment, follow the [production security checklist](docs/PRODUCTION_SECURITY.md). The bundled Nginx proxy includes baseline security headers, API request/connection limits, and a request-body ceiling. Public HTTPS termination, trusted forwarded headers, secrets management, backups, monitoring, and paid-resource approval remain operator responsibilities.
