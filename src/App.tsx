@@ -32,7 +32,7 @@ export default function App() {
   const [plan, setPlan] = useState<Plan | null>(null);
   const [generatedFiles, setGeneratedFiles] = useState<GeneratedFile[]>([]);
   const [generating, setGenerating] = useState(false);
-  const name = useMemo(() => prompt.trim().split(/\\s+/).slice(0, 4).join(' ') || 'New project', [prompt]);
+  const name = useMemo(() => prompt.trim().split(/\s+/).slice(0, 4).join(' ') || 'New project', [prompt]);
 
   async function createProject() {
     if (prompt.trim().length < 12) {
@@ -52,7 +52,7 @@ export default function App() {
       if (!response.ok) throw new Error(data.message || 'Could not create the plan.');
       setPlan(data.plan as Plan);
       setProjects(items => [{ id: Date.now(), name: data.plan.projectName || name, kind, prompt: prompt.trim(), status: 'Plan ready' }, ...items]);
-      setNotice('Your project plan is ready. Source-code generation is the next milestone.');
+      setNotice('Your project plan is ready. You can now generate its starter source files.');
       setTab('build');
     } catch (error) {
       setNotice(error instanceof Error ? error.message : 'Could not connect to the planning service.');
