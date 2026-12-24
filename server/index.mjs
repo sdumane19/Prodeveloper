@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import http from 'node:http';
 
 const PORT = Number(process.env.API_PORT || 8787);
