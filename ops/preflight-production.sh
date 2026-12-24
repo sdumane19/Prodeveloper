@@ -30,7 +30,6 @@ env_value() {
         value=substr(line, index(line, "=")+1)
         sub(/^[[:space:]]*/, "", value)
         sub(/[[:space:]]*$/, "", value)
-        if (value ~ /^".*"$/ || value ~ /^\x27.*\x27$/) value=substr(value, 2, length(value)-2)
         print value
         exit
       }
