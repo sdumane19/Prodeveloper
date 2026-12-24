@@ -241,7 +241,11 @@ export default function App() {
     try {
       const synced: Project[] = [];
       for (const project of [...projects]) {
-        const response = await fetch(project.cloudId ? '/api/projects/' + project.cloudId : '/api/projects', { method: project.cloudId ? 'PUT' : 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ project }) });
+        const payload = JSON.stringify({ project });
+        let response = await fetch(project.cloudId ? '/api/projects/' + project.cloudId : '/api/projects', { method: project.cloudId ? 'PUT' : 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: payload });
+        if (response.status === 404 && project.cloudId) {
+          response = await fetch('/api/projects', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: payload });
+        }
         const data = await response.json(); if (!response.ok) throw new Error(data.message || 'A project could not be synced.');
         synced.push({ ...project, cloudId: data.saved.id });
       }
