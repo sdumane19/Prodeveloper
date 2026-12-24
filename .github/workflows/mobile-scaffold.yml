@@ -1,0 +1,49 @@
+name: PROMPTX Native Project Scaffold
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  scaffold:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.12'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Build shared web application
+        run: npm run build
+
+      - name: Generate Android native project
+        run: npx cap add android
+
+      - name: Generate iOS native project scaffold
+        run: npx cap add ios
+
+      - name: Synchronize native projects
+        run: npx cap sync
+
+      - name: Package native project sources
+        run: |
+          mkdir -p mobile-scaffold
+          zip -qr mobile-scaffold/promptx-native-projects.zip android ios capacitor.config.ts docs/CAPACITOR_SETUP.md docs/MOBILE_DEVICE_TESTING.md
+
+      - name: Upload native project scaffold
+        uses: actions/upload-artifact@v4
+        with:
+          name: promptx-native-projects
+          path: mobile-scaffold/promptx-native-projects.zip
+          if-no-files-found: error
+          retention-days: 14
