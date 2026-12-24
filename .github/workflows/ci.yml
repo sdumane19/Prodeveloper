@@ -22,5 +22,6 @@ jobs:
         run: |
           node --check server/index.mjs
           node --check server/build-runner.mjs
+          node --check server/auth-store.mjs
       - name: Build frontend
         run: npm run build
