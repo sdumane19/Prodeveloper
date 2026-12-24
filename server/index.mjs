@@ -370,6 +370,43 @@ async function handleAccountRoutes(req, res, url) {
       }
       return send(res, 200, { published, repository: fullName, branch, url: repoData.html_url + '/tree/' + encodeURIComponent(branch) });
     }
+    if (path === '/api/integrations/github/repositories/pull' && method === 'POST') {
+      const body = await readJson(req);
+      const fullName = typeof body.fullName === 'string' ? body.fullName.trim() : '';
+      if (!/^[A-Za-z0-9_.-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/.test(fullName)) return send(res, 400, { error: 'INVALID_REPOSITORY', message: 'Choose a valid repository.' });
+      const accessToken = await getGitHubToken(user.id);
+      const connection = await getGitHubConnection(user.id);
+      if (!accessToken || !connection) return send(res, 409, { error: 'GITHUB_NOT_CONNECTED', message: 'Connect GitHub first.' });
+      const [owner, repository] = fullName.split('/');
+      if (owner.toLowerCase() !== connection.login.toLowerCase()) return send(res, 403, { error: 'REPOSITORY_OWNER_MISMATCH', message: 'You can pull only from repositories owned by your connected GitHub account.' });
+      const headers = { authorization: 'Bearer ' + accessToken, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', 'user-agent': 'PROMPTX-AI' };
+      const repoResponse = await fetch('https://api.github.com/repos/' + encodeURIComponent(owner) + '/' + encodeURIComponent(repository), { headers });
+      if (!repoResponse.ok) return send(res, repoResponse.status === 404 ? 404 : 502, { error: 'GITHUB_REPOSITORY_UNAVAILABLE', message: 'The selected GitHub repository could not be accessed.' });
+      const repoData = await repoResponse.json();
+      if (repoData.private || repoData.owner?.login?.toLowerCase() !== connection.login.toLowerCase()) return send(res, 403, { error: 'REPOSITORY_NOT_READABLE', message: 'Choose a public repository owned by your connected account.' });
+      if (!repoData.default_branch) return send(res, 409, { error: 'DEFAULT_BRANCH_MISSING', message: 'The repository has no default branch yet.' });
+      const treeResponse = await fetch('https://api.github.com/repos/' + encodeURIComponent(owner) + '/' + encodeURIComponent(repository) + '/git/trees/' + encodeURIComponent(repoData.default_branch) + '?recursive=1', { headers });
+      if (!treeResponse.ok) return send(res, 502, { error: 'GITHUB_TREE_UNAVAILABLE', message: 'GitHub could not read the repository file tree.' });
+      const treeData = await treeResponse.json();
+      if (treeData.truncated) return send(res, 413, { error: 'GITHUB_TREE_TOO_LARGE', message: 'This repository is too large to pull in one operation.' });
+      const safeFiles = (treeData.tree || []).filter(item => item.type === 'blob' && typeof item.path === 'string' && item.path.length <= 140 && !item.path.startsWith('/') && !item.path.includes('\\\\') && !item.path.split('/').some(part => !part || part === '.' || part === '..' || part.startsWith('.')) && /^[a-zA-Z0-9_./-]+$/.test(item.path) && !/(^|\\/)(node_modules|\\.git|\\.env|secrets?|credentials?)(\\/|$)/i.test(item.path) && Number(item.size) <= 16000);
+      if (safeFiles.length > 8) return send(res, 413, { error: 'TOO_MANY_PROJECT_FILES', message: 'This first version can pull up to 8 source files. Reduce the repository contents and try again.' });
+      if (safeFiles.length < 2) return send(res, 409, { error: 'NOT_ENOUGH_PROJECT_FILES', message: 'The repository must contain at least 2 supported source files.' });
+      const totalSize = safeFiles.reduce((sum, item) => sum + Number(item.size || 0), 0);
+      if (totalSize > 60000) return send(res, 413, { error: 'PROJECT_TOO_LARGE', message: 'Supported source files must total 60 KB or less.' });
+      const files = [];
+      for (const item of safeFiles) {
+        const blobResponse = await fetch('https://api.github.com/repos/' + encodeURIComponent(owner) + '/' + encodeURIComponent(repository) + '/git/blobs/' + encodeURIComponent(item.sha), { headers });
+        if (!blobResponse.ok) return send(res, 502, { error: 'GITHUB_BLOB_UNAVAILABLE', message: 'GitHub could not read ' + item.path + '.' });
+        const blob = await blobResponse.json();
+        if (blob.encoding !== 'base64' || typeof blob.content !== 'string') return send(res, 502, { error: 'GITHUB_BLOB_INVALID', message: 'GitHub returned an unsupported file encoding.' });
+        const content = Buffer.from(blob.content.replace(/\\s/g, ''), 'base64').toString('utf8');
+        const extension = item.path.split('.').pop().toLowerCase();
+        const language = ({ js: 'javascript', ts: 'typescript', tsx: 'typescript', jsx: 'javascript', html: 'html', css: 'css', json: 'json', gd: 'gdscript', tscn: 'godot-scene', godot: 'godot-project', md: 'markdown', mjs: 'javascript', py: 'python' })[extension] || 'text';
+        files.push({ path: item.path, language, purpose: 'Imported from GitHub', content });
+      }
+      return send(res, 200, { repository: fullName, branch: repoData.default_branch, files, count: files.length });
+    }
     return send(res, 404, { error: 'NOT_FOUND', message: 'GitHub integration route not found.' });
   }
   if (path === '/api/projects' && method === 'GET') {
