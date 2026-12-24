@@ -40,6 +40,7 @@ jobs:
           node --check server/github-store.mjs
           node --check server/web-qa.mjs
           node --check server/auth-store.integration.test.mjs
+          node --check server/http-smoke.test.mjs
       - name: Run server security and PostgreSQL integration tests
         env:
           DATABASE_URL: postgresql://promptx:promptx_ci_password@localhost:5432/promptx_ci
