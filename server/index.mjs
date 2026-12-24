@@ -9,7 +9,7 @@ const API_BASE = (process.env.AI_BASE_URL || 'https://api.openai.com/v1').replac
 const API_KEY = process.env.AI_API_KEY;
 const MAX_BODY = 1_100_000;
 const hits = new Map();
-const RATE_POLICIES = { auth: { windowMs: 15 * 60_000, max: 10 }, api: { windowMs: 60_000, max: 240 } };
+const RATE_POLICIES = { auth: { windowMs: 15 * 60_000, max: 10 }, repair: { windowMs: 15 * 60_000, max: 8 }, api: { windowMs: 60_000, max: 240 } };
 
 const send = (res, status, payload, extraHeaders = {}) => {
   const body = JSON.stringify(payload);
@@ -312,8 +312,8 @@ const server = http.createServer(async (req, res) => {
     const ready = !accountStorage.configured || accountStorage.connected;
     return send(res, ready ? 200 : 503, { ok: ready, service: 'promptx-planning-api', aiConfigured: Boolean(API_KEY), buildRunnerEnabled: process.env.PROMPTX_BUILD_ENABLED === 'true', accountStorageConfigured: isAuthConfigured(), accountStorageConnected: accountStorage.connected });
   }
-  const rateBucket = url.pathname.startsWith('/api/auth/') ? 'auth' : 'api';
-  if (rateLimited(req, rateBucket)) return send(res, 429, { error: 'RATE_LIMITED', message: rateBucket === 'auth' ? 'Too many sign-in attempts. Please wait before trying again.' : 'Too many requests. Please wait a minute and try again.' });
+  const rateBucket = url.pathname.startsWith('/api/auth/') ? 'auth' : url.pathname === '/api/repair' ? 'repair' : 'api';
+  if (rateLimited(req, rateBucket)) return send(res, 429, { error: 'RATE_LIMITED', message: rateBucket === 'auth' ? 'Too many sign-in attempts. Please wait before trying again.' : rateBucket === 'repair' ? 'Too many AI repair requests. Please wait 15 minutes before trying again.' : 'Too many requests. Please wait a minute and try again.' });
   if (url.pathname.startsWith('/api/auth/') || url.pathname === '/api/projects' || url.pathname.startsWith('/api/projects/')) {
     try {
       await handleAccountRoutes(req, res, url);
