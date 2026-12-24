@@ -4,6 +4,7 @@ import { promisify } from 'node:util';
 
 const scrypt = promisify(scryptCallback);
 const SESSION_DAYS = 30;
+const MOBILE_SESSION_DAYS = 7;
 const SESSION_COOKIE = 'promptx_session';
 
 let pool;
@@ -38,6 +39,13 @@ export async function initializeAuthStore() {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
     CREATE INDEX IF NOT EXISTS promptx_sessions_expiry_idx ON promptx_sessions(expires_at);
+    CREATE TABLE IF NOT EXISTS promptx_mobile_sessions (
+      token_hash TEXT PRIMARY KEY,
+      user_id UUID NOT NULL REFERENCES promptx_users(id) ON DELETE CASCADE,
+      expires_at TIMESTAMPTZ NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS promptx_mobile_sessions_expiry_idx ON promptx_mobile_sessions(expires_at);
     CREATE TABLE IF NOT EXISTS promptx_projects (
       id UUID PRIMARY KEY,
       user_id UUID NOT NULL REFERENCES promptx_users(id) ON DELETE CASCADE,
@@ -121,6 +129,35 @@ export async function findSession(token) {
 
 export async function deleteSession(token) {
   if (token) await requirePool().query('DELETE FROM promptx_sessions WHERE token_hash=$1', [hashToken(token)]);
+}
+
+export async function createMobileSession(userId) {
+  const db = requirePool();
+  const token = randomBytes(32).toString('base64url');
+  const expiresAt = new Date(Date.now() + MOBILE_SESSION_DAYS * 24 * 60 * 60 * 1000);
+  await db.query('INSERT INTO promptx_mobile_sessions (token_hash,user_id,expires_at) VALUES ($1,$2,$3)', [hashToken(token), userId, expiresAt]);
+  return { token, expiresAt };
+}
+
+export async function findMobileSession(token) {
+  if (!token || !/^[A-Za-z0-9_-]{40,64}$/.test(token)) return null;
+  const result = await requirePool().query(
+    'SELECT u.id,u.email,u.created_at FROM promptx_mobile_sessions s JOIN promptx_users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>NOW()',
+    [hashToken(token)]
+  );
+  return result.rows[0] ? publicUser(result.rows[0]) : null;
+}
+
+export async function deleteMobileSession(token) {
+  if (token && /^[A-Za-z0-9_-]{40,64}$/.test(token)) {
+    await requirePool().query('DELETE FROM promptx_mobile_sessions WHERE token_hash=$1', [hashToken(token)]);
+  }
+}
+
+export function readBearerToken(req) {
+  const header = req.headers.authorization || '';
+  const match = /^Bearer ([A-Za-z0-9_-]{40,64})$/i.exec(header);
+  return match ? match[1] : '';
 }
 
 export async function listUserProjects(userId) {
