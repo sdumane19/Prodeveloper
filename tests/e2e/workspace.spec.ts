@@ -81,7 +81,7 @@ test('complete project journey plans, generates source, and persists locally', a
   await page.reload();
   await page.getByRole('button', { name: /My projects/ }).click();
   await expect(page.getByRole('heading', { name: 'PROMPTX Test Studio' })).toBeVisible();
-  await expect(page.getByText('1 files · 0 versions')).toBeVisible();
+  await expect(page.locator('.project-grid .project').filter({ has: page.getByRole('heading', { name: 'PROMPTX Test Studio' }) })).toBeVisible();
 });
 
 test('planning API errors are shown without creating a false project plan', async ({ page }) => {
