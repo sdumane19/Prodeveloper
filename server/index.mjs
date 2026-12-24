@@ -188,7 +188,7 @@ async function generateProjectFiles(prompt, kind, plan) {
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
   if (req.method === 'GET' && url.pathname === '/api/health') {
-    return send(res, 200, { ok: true, service: 'promptx-planning-api', aiConfigured: Boolean(API_KEY) });
+    return send(res, 200, { ok: true, service: 'promptx-planning-api', aiConfigured: Boolean(API_KEY), buildRunnerEnabled: process.env.PROMPTX_BUILD_ENABLED === 'true' });
   }
   if (req.method !== 'POST' || !['/api/plan', '/api/generate', '/api/build'].includes(url.pathname)) {
     return send(res, 404, { error: 'NOT_FOUND', message: 'Route not found.' });
