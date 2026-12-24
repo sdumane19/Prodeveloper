@@ -1,0 +1,63 @@
+name: PROMPTX Release Gate
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  release-gate:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: promptx
+          POSTGRES_PASSWORD: promptx_ci_password
+          POSTGRES_DB: promptx_release
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U promptx -d promptx_release"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - name: Check out release candidate
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.12'
+      - name: Install dependencies
+        run: npm install
+      - name: Run server and database tests
+        env:
+          DATABASE_URL: postgresql://promptx:promptx_ci_password@localhost:5432/promptx_release
+          PROMPTX_DB_SSL: 'false'
+        run: npm test
+      - name: Build production frontend
+        run: npm run build
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Run browser tests
+        run: npm run test:e2e
+      - name: Build production containers
+        run: |
+          docker build --pull -f Dockerfile -t promptx-api:release .
+          docker build --pull -f Dockerfile.web -t promptx-web:release .
+      - name: Validate production deployment configuration
+        env:
+          POSTGRES_PASSWORD: PromptxCIPassword1234567890abcdefgh
+          PROMPTX_ALLOWED_ORIGINS: https://promptx.example
+        run: docker compose --env-file .env.production.example -f compose.production.yaml config --quiet
+      - name: Validate production operational scripts
+        run: |
+          bash -n ops/backup-postgres.sh
+          bash -n ops/verify-postgres-backup.sh
+          bash -n ops/check-production-health.sh
+          bash -n ops/preflight-production.sh
