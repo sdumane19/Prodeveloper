@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { apiFetch } from './lib/api';
+import { clearMobileToken, isNativeApp, saveMobileToken } from './lib/mobile-session';
 import { Activity, ArrowUpRight, Bot, Check, ChevronRight, Code2, Command, Cpu, Database, FileCode2, FolderKanban, Gamepad2, Globe2, History, Layers3, Pencil, Plus, RefreshCw, Rocket, Save, Server, ShieldCheck, Smartphone, Sparkles, Trash2, Undo2, WandSparkles } from 'lucide-react';
 
 type BuildType = 'App' | 'Website' | '2D Game' | '3D Game';
@@ -279,7 +280,15 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    apiFetch('/api/auth/me', { credentials: 'same-origin' }).then(response => response.ok ? response.json() : null).then(data => { if (data?.user) setAccountUser(data.user as AccountUser); }).catch(() => {});
+    const native = isNativeApp();
+    const endpoint = native ? '/api/mobile/auth/me' : '/api/auth/me';
+    apiFetch(endpoint, { credentials: 'same-origin' })
+      .then(async response => {
+        if (native && response.status === 401) await clearMobileToken();
+        return response.ok ? response.json() : null;
+      })
+      .then(data => { if (data?.user) setAccountUser(data.user as AccountUser); })
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -531,8 +540,11 @@ export default function App() {
   async function submitAccount(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setAccountBusy(true); setNotice('');
     try {
-      const response = await apiFetch(accountMode === 'register' ? '/api/auth/register' : '/api/auth/login', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: accountEmail, password: accountPassword }) });
+      const native = isNativeApp();
+      const authBase = native ? '/api/mobile/auth/' : '/api/auth/';
+      const response = await apiFetch(authBase + (accountMode === 'register' ? 'register' : 'login'), { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: accountEmail, password: accountPassword }) });
       const data = await response.json(); if (!response.ok) throw new Error(data.message || 'Account request failed.');
+      if (native) await saveMobileToken(data.token);
       setAccountUser(data.user as AccountUser); setAccountPassword(''); setAccountOpen(false);
       setNotice(accountMode === 'register' ? 'Account created. You are signed in.' : 'Welcome back. You are signed in.');
       await syncCloudProjects(data.user as AccountUser);
@@ -541,8 +553,14 @@ export default function App() {
 
   async function signOut() {
     setAccountBusy(true);
-    try { const response = await apiFetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: '{}' }); if (!response.ok) throw new Error('Could not sign out.'); setAccountUser(null); setNotice('Signed out. Your local projects remain on this device.'); }
-    catch (error) { setNotice(error instanceof Error ? error.message : 'Could not sign out.'); } finally { setAccountBusy(false); }
+    try {
+      const endpoint = isNativeApp() ? '/api/mobile/auth/logout' : '/api/auth/logout';
+      const response = await apiFetch(endpoint, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: '{}' });
+      if (!response.ok) throw new Error('Could not sign out.');
+      if (isNativeApp()) await clearMobileToken();
+      setAccountUser(null); setNotice('Signed out. Your local projects remain on this device.');
+    } catch (error) { setNotice(error instanceof Error ? error.message : 'Could not sign out.'); }
+    finally { setAccountBusy(false); }
   }
 
   async function syncCloudProjects(user = accountUser) {
