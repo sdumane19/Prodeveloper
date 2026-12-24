@@ -140,3 +140,22 @@ Before enabling public account registration:
 5. Configure backups, database monitoring, shared rate limiting for multi-instance deployments, and an account recovery process before inviting real users.
 
 The current CI suite validates source syntax, account helper tests and the frontend build. It does not provision PostgreSQL or prove a production deployment. Do not store real user data until the deployment and database integration tests have been completed.
+
+
+## Local PostgreSQL and API deployment with Docker Compose
+
+A repeatable local database/API stack is included for development and deployment preparation.
+
+1. Install Docker Engine/Desktop with the Compose plugin.
+2. Copy `.env.compose.example` to `.env`.
+3. Replace `POSTGRES_PASSWORD` with a long, unique, alphanumeric password (at least 32 random characters is recommended). Avoid URL-reserved characters because the password is included in the PostgreSQL connection URI.
+4. Optionally add `AI_API_KEY` to `.env` to enable planning and generation endpoints. Keep this file private and never commit it.
+5. Start the services with `docker compose up --build -d`.
+6. Check service state with `docker compose ps` and API readiness with `curl http://localhost:8787/api/health`.
+7. Stop with `docker compose down`. The named PostgreSQL volume remains. To permanently erase the local database, `docker compose down -v` removes that volume and its data.
+
+The Compose stack starts PostgreSQL 17 with a persistent named volume, waits for its health check before starting the API, and builds the API from the repository Dockerfile. The API container runs as the unprivileged `node` user. Only the database connection string and explicitly required AI/runtime settings are passed to the API container; the separate `POSTGRES_PASSWORD` variable is not passed through.
+
+This Compose setup is for local development and deployment rehearsal. It does not publish the service to the internet, configure a domain or TLS, create managed backups, or provide production-grade secret management. For a public service, use a managed PostgreSQL provider or hardened database host, HTTPS reverse proxy, protected secret store, automated backups and monitoring. Do not expose the database port publicly.
+
+CI now builds the API Docker image after the syntax checks, security tests and frontend production build. A successful image build verifies packaging only; it does not prove a live database connection or a public deployment.
