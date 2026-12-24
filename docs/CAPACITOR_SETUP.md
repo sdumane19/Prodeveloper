@@ -1,51 +1,82 @@
-# PROMPTX AI — Capacitor setup
+# PROMPTX AI — Native app setup
 
-## Included in this milestone
+## Milestone 27: platform build preparation
 
-- Capacitor Core, Android and iOS runtime dependencies (kept on the same 8.7.x release line).
-- Capacitor CLI as a development dependency.
-- `capacitor.config.ts` pointing at the Vite production output in `dist`.
-- npm scripts to add, sync and open Android/iOS projects.
-- Vite client type declarations required by the production TypeScript build.
+PROMPTX uses one React/TypeScript application and a shared API for its website, Android app and iPhone app. Capacitor packages the built web workspace inside native Android/iOS shells. The same account and cloud projects are used across platforms when the production API and database are deployed.
 
-The application identifier `com.promptxai.app` is a provisional reverse-domain identifier. The account owner must confirm ownership/availability and choose the final identifier before a store release. Changing it after publication can affect app identity and upgrades.
+### Requirements
 
-## Generate native project folders
+- Node.js 20.19+ or 22.12+ and npm.
+- Android: Android Studio and a supported Android SDK/JDK toolchain.
+- iPhone: macOS and Xcode. iOS project generation and signing cannot be completed on Windows, Linux or an Android phone.
+- A deployed PROMPTX API with HTTPS, PostgreSQL account storage, and an AI provider configured on the server.
+- The public API origin must be supplied at frontend build time as `VITE_API_BASE_URL`. This is a public endpoint, not a secret. Never place AI keys or database credentials in a `VITE_*` variable.
 
-After installing dependencies and building the web frontend:
+The app identifier `com.promptxai.app` is provisional. Confirm the final reverse-domain identifier before publishing; changing it after publication affects app identity and upgrades.
+
+## First-time platform project generation
+
+From a computer with the appropriate native tools installed:
 
 ```bash
 npm install
 npm run build
 npm run cap:add:android
 npm run cap:add:ios
-npm run cap:sync
 ```
 
-Android development requires Android Studio and its supported Android SDK/toolchain. iOS project generation and builds require macOS with Xcode. These platform projects are intentionally not generated in this repository yet; they must be created and tested in the corresponding native toolchains.
+Run `cap:add:ios` only on a Mac with Xcode. These commands create the native project folders; this repository does not commit generated platform build outputs.
 
-## Important integration gate
+## Configure the mobile API
 
-The React workspace now routes API requests through a shared `apiFetch` client. The server now provides separate mobile account endpoints (`/api/mobile/auth/register`, `/api/mobile/auth/login`, `/api/mobile/auth/me`, and `/api/mobile/auth/logout`) using dedicated, database-backed bearer sessions that expire after seven days. Mobile bearer tokens are hashed in PostgreSQL and can authorize cloud-project and GitHub account routes. Browser cookie sessions remain separate and unchanged. The optional build-time `VITE_API_BASE_URL` setting can point a packaged client at an HTTPS API origin; leave it unset for same-origin website requests. This is URL routing only. The account API still uses browser session cookies and same-origin request validation. A packaged Capacitor app has a different WebView origin, so native sign-in, cloud project sync and GitHub integration are not yet enabled. The native client still needs secure Keychain/Android Keystore token storage and a tested token-aware API client before those features work in the native shells. Configure `PROMPTX_ALLOWED_ORIGINS` with the exact production website origin and the exact Capacitor origins used by the built apps; the API now answers CORS preflights only for exact allowlisted origins. Never use `*` for this allowlist. Do not work around this by disabling HTTPS, weakening cookie settings, or embedding API/database secrets in the app.
+Builds for Android and iOS must point to the real deployed HTTPS API origin. Example (replace with the actual API hostname):
 
-No production API hostname has been selected or deployed yet. The native shells are therefore a setup foundation, not a functioning production mobile release.
+```bash
+VITE_API_BASE_URL=https://api.your-real-domain.example npm run mobile:prepare:android
+```
 
-## API client configuration\n\nFor a separately hosted API, configure the public API origin at frontend build time:\n\n```bash\nVITE_API_BASE_URL=https://api.example.com npm run build\n```\n\nUse the actual HTTPS API origin supplied by the deployment operator; `api.example.com` is an example only. This value is public routing configuration, never a secret. The current browser cookie and same-origin protections mean that setting this value alone does not enable native account access.\n\n## Mobile account API\n\n- `POST /api/mobile/auth/register` and `POST /api/mobile/auth/login` accept JSON `{ "email": "...", "password": "..." }` and return `{ user, token, expiresAt, tokenType: "Bearer" }`.\n- Send the returned token as `Authorization: Bearer <token>` to `/api/mobile/auth/me`, `/api/mobile/auth/logout`, and account/project endpoints.\n- Mobile sessions expire after seven days; signing in again creates a new session. Logout revokes that device session.\n- The token is returned only at sign-in/registration. Store it only in a native secure-storage facility (iOS Keychain / Android Keystore), never localStorage, Preferences, logs, or source code.\n- Add the exact website and native app origins to `PROMPTX_ALLOWED_ORIGINS`; CORS preflights are denied unless the origin is explicitly listed.\n\n## Next verification
+Do not use the example hostname above literally. On PowerShell, set the environment variable for the current terminal before running the npm command:
 
-1. Confirm the production API domain and HTTPS deployment.
-2. Implement and test native API URL routing and a mobile-safe authentication flow.
-3. Generate Android/iOS platform projects with the commands above.
-4. Configure final app identifiers, raster icon sets and splash assets.
-5. Build and test on a real Android device and an iPhone/simulator.
-6. Complete privacy, support and store-release checks with the account owner.
+```powershell
+$env:VITE_API_BASE_URL = "https://YOUR-REAL-API-HOST"
+npm run mobile:prepare:android
+```
 
+For iOS on macOS, use `npm run mobile:prepare:ios` after setting the same variable. The preflight script refuses to sync a native app if the production build, manifest, icon, native platform folder or HTTPS API origin is missing.
 
-## Native secure sessions (Milestone 26)
+## Build and open
 
-The app uses `capacitor-secure-storage-plugin@0.14.2`, pinned to the Capacitor 8-compatible release. On Android, the plugin encrypts values with AES/GCM using a key held by Android Keystore; on iOS, it stores values in Keychain. The React client loads the plugin only when Capacitor reports a native platform. Browser sign-in continues to use the existing same-origin cookie flow and never calls the plugin's browser fallback.
+Android:
 
-Native sign-in and registration use the dedicated `/api/mobile/auth/*` endpoints. The bearer token is written to secure storage before the signed-in state is shown; subsequent API requests attach it in the Authorization header and omit WebView cookies. Native sign-out revokes the server session first, then removes the local token. A 401 during startup clears an expired/revoked token. Token values are never written to localStorage, app preferences, application logs, or source code.
+```bash
+npm run mobile:android
+```
 
-Install and sync the pinned plugin with `npm install` and `npm run cap:sync`. Android builds should exclude the plugin's `cap_sec.xml` encrypted preferences file from cloud/device backups using the plugin's documented backup rules, because the Keystore encryption key is not backed up. Keep the plugin's secure-storage error handling enabled; do not silently fall back to browser storage on a native device.
+iPhone (Mac only):
 
-This milestone wires the native client but does not prove device-level behavior. Native project folders still need to be generated and built. Verify install, sign-in, app restart/session restore, logout/revocation, expired-token handling and backup exclusions on a real Android device and an iPhone/simulator before release. The production HTTPS API origin and exact allowed app origins must also be configured by the deployment operator.
+```bash
+npm run mobile:ios
+```
+
+These commands build the frontend, run platform-specific preflight, sync the web assets/plugins, and open Android Studio or Xcode. Use the IDE to build and install a debug app on a test device. Store signing and publishing are later release steps.
+
+## Mobile authentication and CORS
+
+Native registration/login use `/api/mobile/auth/register` and `/api/mobile/auth/login`. The returned bearer token is stored through `capacitor-secure-storage-plugin`; API calls attach it in the Authorization header and omit WebView cookies. Android uses the plugin's encrypted storage backed by Android Keystore; iOS uses Keychain. Browser sign-in remains cookie-based and does not call native secure storage.
+
+The server's `PROMPTX_ALLOWED_ORIGINS` must include the exact production website origin and the origins used by the native shells. Default Capacitor origins are commonly `https://localhost` on Android and `capacitor://localhost` on iOS; confirm the actual Origin header in device testing and allow only the exact origins required. Never use a wildcard. The API must be deployed with HTTPS and a valid database before mobile account sync can work.
+
+Tokens are never written to localStorage, app preferences, logs or source code. Native sessions expire after seven days. Sign-out revokes the server session before clearing local secure storage. A 401 on startup clears a stale token. Android encrypted preference data must be excluded from cloud/device backup according to the secure-storage plugin's current documentation because its Keystore key is not backed up.
+
+## Device verification still required
+
+This repository contains the app code, Capacitor configuration and build preflight. It does not prove that native binaries have been generated, signed, installed or tested. Before release, test on real devices:
+
+1. Fresh install and app launch.
+2. Registration, login and session restore after closing/reopening.
+3. Project planning, generation, cloud sync and GitHub actions.
+4. Logout, server-side revocation and expired-token handling.
+5. Offline/poor-network behavior, keyboard and safe-area layout.
+6. Android backup exclusions, iOS Keychain behavior, privacy and permission declarations.
+
+The iOS shell requires a Mac/Xcode. Do not claim App Store or Play Store readiness until the platform builds and device tests pass.
