@@ -16,7 +16,13 @@
     "cap:add:ios": "cap add ios",
     "cap:sync": "cap sync",
     "cap:open:android": "cap open android",
-    "cap:open:ios": "cap open ios"
+    "cap:open:ios": "cap open ios",
+    "mobile:check:android": "node scripts/mobile-preflight.mjs android",
+    "mobile:check:ios": "node scripts/mobile-preflight.mjs ios",
+    "mobile:prepare:android": "npm run build && npm run mobile:check:android && cap sync android",
+    "mobile:prepare:ios": "npm run build && npm run mobile:check:ios && cap sync ios",
+    "mobile:android": "npm run mobile:prepare:android && cap open android",
+    "mobile:ios": "npm run mobile:prepare:ios && cap open ios"
   },
   "dependencies": {
     "@vitejs/plugin-react": "^6.0.0",
