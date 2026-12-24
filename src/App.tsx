@@ -19,6 +19,7 @@ type AccountUser = { id: string; email: string; createdAt: string };
 type BuildResult = { status: 'passed' | 'failed'; engine: string; exitCode: number; durationMs: number; checks: { name: string; status: 'passed' | 'failed' | 'skipped'; details: string }[]; output: string };
 type SystemHealth = { ok: boolean; service: string; aiConfigured: boolean; buildRunnerEnabled: boolean; accountStorageConfigured: boolean; accountStorageConnected: boolean };
 type PreviewMessage = { type: 'promptx-preview-error'; message: string; source?: string; line?: number };
+type RepairResult = { summary: string; files: GeneratedFile[] };
 
 const starters = [
   { title: 'Mobile app', icon: Smartphone, prompt: 'Build a mobile app with user accounts, a clean dashboard and useful everyday tools.' },
@@ -148,6 +149,8 @@ export default function App() {
   const [generating, setGenerating] = useState(false);
   const [building, setBuilding] = useState(false);
   const [buildResult, setBuildResult] = useState<BuildResult | null>(null);
+  const [repairing, setRepairing] = useState(false);
+  const [repairResult, setRepairResult] = useState<RepairResult | null>(null);
   const name = useMemo(() => prompt.trim().split(/\s+/).slice(0, 4).join(' ') || 'New project', [prompt]);
   const previewDocument = useMemo(() => createInteractivePreview(generatedFiles), [generatedFiles]);
   const selectedEditorFile = generatedFiles.find(file => file.path === editorFilePath) || generatedFiles[0] || null;
@@ -396,6 +399,7 @@ export default function App() {
     if (!generatedFiles.length) return;
     setBuilding(true);
     setBuildResult(null);
+    setRepairResult(null);
     setNotice('');
     try {
       const response = await fetch('/api/build', {
@@ -412,6 +416,40 @@ export default function App() {
     } finally {
       setBuilding(false);
     }
+  }
+
+
+  async function requestAIRepair() {
+    if (!generatedFiles.length || !plan || !prompt.trim()) return;
+    setRepairing(true); setRepairResult(null); setNotice('');
+    const checks = buildResult
+      ? buildResult.checks.filter(check => check.status !== 'passed')
+      : previewErrors.map(error => ({ name: 'Browser preview runtime', status: 'failed', details: error.message + (error.source ? ' · ' + error.source : '') }));
+    try {
+      const response = await fetch('/api/repair', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ prompt, kind, plan, files: generatedFiles, checks, output: buildResult?.output || '' })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || 'AI repair could not be completed.');
+      setRepairResult(data.repair as RepairResult);
+      setNotice('AI proposed ' + data.repair.files.length + ' file change(s). Review them before applying.');
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'Could not request AI repair.');
+    } finally { setRepairing(false); }
+  }
+
+  function applyAIRepair() {
+    if (!repairResult) return;
+    const replacements = new Map(repairResult.files.map(file => [file.path, file]));
+    const updatedFiles = generatedFiles.map(file => replacements.get(file.path) || file);
+    setGeneratedFiles(updatedFiles); setRepairResult(null); setBuildResult(null);
+    setPreviewErrors([]); setEditorFilePath('');
+    if (activeProjectId && plan) {
+      const existing = projects.find(item => item.id === activeProjectId);
+      if (existing) storeProject({ ...existing, plan, kind, prompt: prompt.trim(), files: updatedFiles, status: 'AI repair applied' }, 'Applied AI repair');
+    }
+    setNotice('Approved AI repair applied. Run QA again to verify the changes.');
   }
 
   async function refreshSystemHealth() {
@@ -492,6 +530,20 @@ export default function App() {
         {generatedFiles.length > 0 && (kind === '2D Game' || kind === '3D Game') && <div className="build-runner-panel">
           <div><div className="eyebrow"><span/> MILESTONE 4 · ISOLATED BUILD RUNNER</div><h2>Run automated project QA.</h2><p>Checks project configuration, the main scene and scene resources, then runs Godot headless validation in the isolated runner.</p></div>
           <button className="primary" onClick={buildProject} disabled={building}><Rocket size={15}/> {building ? 'Building safely...' : 'Run isolated build check'}</button>
+        </div>}
+        {(buildResult?.status === 'failed' || previewErrors.length > 0) && generatedFiles.length > 0 && <div className="repair-panel">
+          <div><div className="eyebrow"><span/> MILESTONE 10 · AI CODE REPAIR</div><h2>Let PROMPTX investigate.</h2><p>Send failed QA checks or browser preview errors to the AI repair service. It can propose replacements only for existing project files.</p></div>
+          <button className="primary" onClick={requestAIRepair} disabled={repairing || !plan}><WandSparkles size={15}/> {repairing ? 'Analysing project...' : 'Suggest AI fixes'}</button>
+          {!plan && <small>Open a planned project to enable AI repair.</small>}
+        </div>}
+        {repairResult && <div className="repair-review">
+          <div className="repair-review-heading"><div><b>REVIEW PROPOSED CHANGES</b><span>{repairResult.files.length} file(s) · nothing applied yet</span></div><badge className="preview-state">REVIEW</badge></div>
+          <p>{repairResult.summary}</p>
+          {repairResult.files.map(file => {
+            const original = generatedFiles.find(item => item.path === file.path);
+            return <details key={file.path} className="repair-file"><summary><FileCode2 size={13}/> {file.path}</summary><div className="repair-diff"><div><b>Current version</b><pre>{original?.content || ''}</pre></div><div><b>Proposed replacement</b><pre>{file.content}</pre></div></div></details>;
+          })}
+          <div className="repair-actions"><button onClick={() => setRepairResult(null)}>Discard suggestions</button><button className="primary" onClick={applyAIRepair}><Check size={14}/> Apply reviewed changes</button></div>
         </div>}
         {buildResult && <div className={buildResult.status === 'passed' ? 'build-result passed' : 'build-result failed'}>
           <div><b>{buildResult.status === 'passed' ? 'QA CHECKS PASSED' : 'QA FOUND ISSUES'}</b><span>{buildResult.engine} · exit code {buildResult.exitCode} · {(buildResult.durationMs / 1000).toFixed(1)}s</span></div>
