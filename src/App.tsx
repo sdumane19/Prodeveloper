@@ -13,7 +13,8 @@ type Plan = {
   risks?: string[];
 };
 type ProjectVersion = { id: number; savedAt: number; label: string; plan: Plan; files: GeneratedFile[] };
-type Project = { id: number; cloudId?: string; name: string; kind: BuildType; prompt: string; status: string; plan: Plan; files: GeneratedFile[]; updatedAt: number; versions: ProjectVersion[] };
+type GitHubSyncBaseline = { repository: string; branch: string; syncedAt: number; files: { path: string; sha: string; content: string }[] };
+type Project = { id: number; cloudId?: string; name: string; kind: BuildType; prompt: string; status: string; plan: Plan; files: GeneratedFile[]; updatedAt: number; versions: ProjectVersion[]; githubSync?: GitHubSyncBaseline };
 type GeneratedFile = { path: string; language: string; purpose: string; content: string };
 type AccountUser = { id: string; email: string; createdAt: string };
 type BuildResult = { status: 'passed' | 'failed'; engine: string; exitCode: number; durationMs: number; checks: { name: string; status: 'passed' | 'failed' | 'skipped'; details: string }[]; output: string };
@@ -278,12 +279,41 @@ export default function App() {
       const response = await fetch('/api/integrations/github/repositories/pull', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ fullName }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.message || 'Could not pull project files.');
-      const updated = { ...project, files: data.files, updatedAt: Date.now(), status: 'Imported from GitHub' };
+      const baseline = { repository: fullName, branch: data.branch, syncedAt: Date.now(), files: data.files.map((file: GeneratedFile & { sha: string }) => ({ path: file.path, sha: file.sha, content: file.content })) };
+      const updated = { ...project, files: data.files, githubSync: baseline, updatedAt: Date.now(), status: 'Imported from GitHub' };
       storeProject(updated, 'Pulled from ' + fullName);
       setGeneratedFiles(data.files);
       setPlan(project.plan);
-      setNotice('Pulled ' + data.count + ' files from ' + fullName + ' (' + data.branch + ').');
+      setNotice('Pulled ' + data.count + ' files from ' + fullName + ' (' + data.branch + '). GitHub baseline saved.');
     } catch (error) { setNotice(error instanceof Error ? error.message : 'Could not pull project files.'); }
+    finally { setGithubBusy(false); }
+  }
+
+  async function previewGitHubSync(fullName: string) {
+    const project = projects.find(item => item.id === activeProjectId);
+    if (!project) { setNotice('Open a project before checking GitHub sync.'); return; }
+    if (!project.githubSync || project.githubSync.repository !== fullName) { setNotice('Pull this repository once to establish a safe comparison baseline before syncing.'); return; }
+    setGithubBusy(true);
+    try {
+      const response = await fetch('/api/integrations/github/repositories/pull', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ fullName }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || 'Could not compare GitHub source.');
+      const baseline = new Map(project.githubSync.files.map(file => [file.path, file]));
+      const local = new Map(project.files.map(file => [file.path, file]));
+      const remote = new Map((data.files as (GeneratedFile & { sha: string })[]).map(file => [file.path, file]));
+      let localOnly = 0, remoteOnly = 0, conflicts = 0, unchanged = 0, newRemote = 0, newLocal = 0;
+      for (const path of new Set([...baseline.keys(), ...local.keys(), ...remote.keys()])) {
+        const base = baseline.get(path), left = local.get(path), right = remote.get(path);
+        if (!base) { if (left && right && left.content !== right.content) conflicts++; else if (right) newRemote++; else if (left) newLocal++; continue; }
+        const localChanged = !!left && left.content !== base.content;
+        const remoteChanged = !!right && right.content !== base.content;
+        if (localChanged && remoteChanged && left?.content !== right?.content) conflicts++;
+        else if (localChanged && !remoteChanged) localOnly++;
+        else if (remoteChanged && !localChanged) remoteOnly++;
+        else unchanged++;
+      }
+      setNotice('Sync preview for ' + fullName + ': ' + localOnly + ' local change(s), ' + remoteOnly + ' GitHub change(s), ' + conflicts + ' conflict(s), ' + newRemote + ' new remote file(s), ' + newLocal + ' new local file(s). Nothing was changed.');
+    } catch (error) { setNotice(error instanceof Error ? error.message : 'Could not compare GitHub source.'); }
     finally { setGithubBusy(false); }
   }
 
@@ -653,7 +683,7 @@ export default function App() {
           {githubConnection && <div className="github-repo-create"><input value={githubRepoName} onChange={event => setGithubRepoName(event.target.value)} placeholder="New public repository name" maxLength={100}/><button onClick={createGitHubRepository} disabled={githubBusy || !githubRepoName.trim()}>Create repository</button><button onClick={loadGitHubRepositories} disabled={githubBusy}>Refresh list</button></div>}
           {githubRepos.length > 0 && <ul className="github-repo-list">{githubRepos.map(repo => <li key={repo.id}><a href={repo.url} target="_blank" rel="noreferrer">{repo.fullName}</a><small>Updated {new Date(repo.updatedAt).toLocaleDateString()}</small></li>)}</ul>}
           {githubConnection && <div className="github-publish-list"><strong>Publish active project</strong>{projects.filter(project => project.id === activeProjectId && project.files?.length > 0).length === 0 ? <small>Open a project with generated source files first.</small> : githubRepos.length === 0 ? <small>Create or refresh a public repository to publish into.</small> : githubRepos.map(repo => <div className="github-publish-row" key={'publish-' + repo.id}><span>{repo.fullName}</span><button onClick={() => publishActiveProject(repo.fullName)} disabled={githubBusy}>{githubBusy ? 'Publishing…' : 'Publish source'}</button></div>)}</div>}
-          <div className="github-pull-list"><strong>Pull into active project</strong>{githubRepos.map(repo => <div className="github-publish-row" key={'pull-' + repo.id}><span>{repo.fullName}</span><button onClick={() => pullGitHubProject(repo.fullName)} disabled={githubBusy || !projects.some(project => project.id === activeProjectId)}>{githubBusy ? 'Working…' : 'Pull source'}</button></div>)}</div>
+          <div className="github-pull-list"><strong>Pull into active project / sync preview</strong>{githubRepos.map(repo => <div className="github-publish-row" key={'pull-' + repo.id}><span>{repo.fullName}</span><div><button onClick={() => pullGitHubProject(repo.fullName)} disabled={githubBusy || !projects.some(project => project.id === activeProjectId)}>{githubBusy ? 'Working…' : 'Pull source'}</button><button onClick={() => previewGitHubSync(repo.fullName)} disabled={githubBusy || !projects.some(project => project.id === activeProjectId)}>{githubBusy ? 'Checking…' : 'Preview sync'}</button></div></div>)}</div>
           <small className="github-note">Public repositories only. Pulling replaces the active project's generated file list. Review and save a backup first if you need to preserve local edits.</small>
         </section>
         {projects.length === 0 ? <div className="empty"><FolderKanban size={30}/><b>No projects yet</b><small>Create your first project plan to get started.</small></div> : <div className="project-grid">{projects.map(p => <article className="project" key={p.id}><div><span>{p.kind}</span><small>{p.status}</small></div><h3>{p.name}</h3><p>{p.prompt}</p><div className="project-meta"><span>Updated {new Date(p.updatedAt).toLocaleString()}</span><span>{p.files?.length || 0} files · {p.versions?.length || 0} versions</span></div><div className="project-actions"><button onClick={() => openProject(p)}><FolderKanban size={13}/> Open</button><button onClick={() => renameProject(p)}><Pencil size={13}/> Rename</button><button onClick={() => exportProjectBackup(p)}><ArrowUpRight size={13}/> Backup</button><button onClick={() => deleteProject(p)}><Trash2 size={13}/> Delete</button></div>{p.versions?.length > 0 && <details className="version-list"><summary><History size={13}/> Version history ({p.versions.length})</summary>{[...p.versions].reverse().map(v => <div className="version-row" key={v.id}><span><b>{v.label}</b><small>{new Date(v.savedAt).toLocaleString()} · {v.files.length} files</small></span><button onClick={() => restoreVersion(p, v)}>Restore</button></div>)}</details>}</article>)}</div>}
