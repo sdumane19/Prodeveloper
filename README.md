@@ -197,3 +197,30 @@ The repository includes `compose.production.yaml` for a single Linux host with D
 6. Verify `https://your-domain.example/api/health` reports database connectivity and account storage connected. Test account registration, sign-in, project sync, container restarts, and a database backup/restore before inviting users.
 
 The Compose database volume persists across container recreation but is not a backup. Schedule encrypted off-host PostgreSQL backups and test restores. Store `.env.production` securely, rotate credentials if exposed, and never commit real secrets. For higher availability, use managed PostgreSQL with verified TLS and a dedicated production secrets manager. This template is a deployment recipe, not a hosted service; no cloud server or domain has been provisioned by this repository.
+
+
+## PostgreSQL backups and production health checks
+
+The production operations helpers live in `ops/`:
+
+- `backup-postgres.sh` streams a custom-format PostgreSQL dump directly into `age` encryption. It does not write an unencrypted dump to disk. Set `AGE_RECIPIENT` to the public age recipient, and keep the matching private identity key offline and protected.
+- `verify-postgres-backup.sh` checks the optional SHA-256 checksum, decrypts the archive as a stream, restores it into a temporary database, checks the restored table catalog, and drops that temporary database. It does not overwrite the production database. The operator must have the age identity available to the `age` command.
+- `check-production-health.sh` checks the operator-supplied public HTTPS health URL and displays Compose service status.
+
+Example setup on the production host:
+
+```bash
+# Install age using the operating system's trusted package manager.
+age-keygen -o "$HOME/promptx-backup-identity.txt"
+chmod 600 "$HOME/promptx-backup-identity.txt"
+age-keygen -y "$HOME/promptx-backup-identity.txt"  # copy this public recipient into AGE_RECIPIENT
+
+export AGE_RECIPIENT="age1..."
+ops/backup-postgres.sh
+ops/verify-postgres-backup.sh backups/promptx-postgres-YYYYMMDDTHHMMSSZ.dump.age
+PROMPTX_HEALTH_URL="https://your-domain.example/api/health" ops/check-production-health.sh
+```
+
+Schedule backups daily and health checks every few minutes using the host's scheduler (cron or systemd timers). Copy encrypted backup files and their checksum files to separate off-host storage; a local backup directory alone does not protect against host or disk loss. Keep the age private identity separate from the server and backup destination. Restrict backup-directory permissions and test recovery regularly. These scripts are operator-run helpers; this repository does not configure a cloud backup destination, scheduler, alert service, or production host automatically.
+
+The restore verification intentionally restores into a temporary database and removes it after the test. It is a recovery test, not a command to overwrite production data.
