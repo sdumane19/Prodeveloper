@@ -53,3 +53,9 @@ jobs:
         env:
           POSTGRES_PASSWORD: promptx_ci_password_1234567890
         run: docker compose -f compose.yaml config --quiet
+
+      - name: Validate production Compose configuration
+        env:
+          POSTGRES_PASSWORD: promptx_ci_password_1234567890
+          PROMPTX_ALLOWED_ORIGINS: https://promptx.example
+        run: docker compose --env-file .env.production.example -f compose.production.yaml config --quiet
