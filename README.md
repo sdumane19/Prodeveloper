@@ -5,7 +5,7 @@
 PROMPTX AI is a cross-platform AI app, website and game development workspace. This repository now includes the React workspace and a first server-side AI planning API.
 
 ## Current capabilities
-- Responsive React + TypeScript workspace
+- Responsive React + TypeScript workspace\n- Device-local project manager with reopen, rename, delete and version snapshots
 - App, website, 2D game and 3D game project types
 - AI project planning endpoint (server-side provider key)
 - Structured plans with features, architecture, milestones and risks
@@ -40,7 +40,7 @@ Run the API alone:
 npm run start
 ```
 
-## API
+## Project storage and version history\nThe workspace stores project plans, prompts and generated source files in the current browser's local storage. Users can reopen, rename or delete projects and restore one of the latest 12 snapshots. This is device/browser-local storage, not cloud sync: projects do not automatically appear on another device or browser, and clearing site data can remove them. Export important source archives as backups. Secure user-account storage and direct GitHub repository sync are future integrations; the ChatGPT GitHub connection used to develop this repository is not an authentication system for PROMPTX end users.\n\n## API
 - `GET /api/health` — reports service status and whether an AI key is configured.
 - `POST /api/plan` — accepts JSON: `{ "kind": "3D Game", "prompt": "..." }`; returns a structured project plan.
 - `POST /api/generate` — returns reviewable project source files from a brief and approved plan.
@@ -74,7 +74,7 @@ The planning and generation services treat user briefs and generated files as un
 4. Isolated Godot validation runner (initial implementation)
 5. Automated Godot project QA (initial implementation)
 6. Sandboxed static web preview and source archive export (initial implementation)
-7. Native game preview, export pipelines, QA repair and publishing
+7. Device-local project manager and version snapshots (initial implementation)\n8. Secure account storage and user-authorized GitHub sync\n9. Native game preview, export pipelines, QA repair and publishing
 
 PROMPTX AI is a developing product foundation. It does not yet generate full applications or commercial-scale games automatically.
 
