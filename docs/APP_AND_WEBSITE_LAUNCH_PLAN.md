@@ -96,7 +96,8 @@ No DigitalOcean resources have been created by this plan. The connected account 
 
 - Web workspace and backend foundation: implemented in the repository.
 - Automated CI and API/frontend container publishing: verified in the latest checked runs.
-- PWA: planned, not yet implemented.
-- Capacitor Android/iOS projects: planned, not yet implemented.
+- PWA foundation: manifest, SVG icon, production service worker and safe app-shell caching implemented; device installation still needs verification.
+- Capacitor setup: aligned runtime/CLI dependencies, config and native project scripts committed; native platform folders are not generated yet.
+- Native API routing/authentication: not implemented; required before native sign-in, cloud sync or AI features can work.
 - Public production hosting and domain: not deployed.
 - App-store builds and approvals: not completed.
