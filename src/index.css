@@ -108,3 +108,22 @@
 
 /* Native viewport and safe-area handling */
 html{min-height:100%;background:#090c10;overscroll-behavior-y:contain}body{min-height:100dvh;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom);overscroll-behavior-y:contain;-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}button,a,input,textarea,select{touch-action:manipulation}input,textarea,select{font-size:16px}button{min-height:36px}#root{min-height:100dvh}@media(max-width:650px){.app-shell{min-height:100dvh}.main{min-height:0}.content{padding-top:28px;padding-bottom:calc(28px + env(safe-area-inset-bottom))}.topbar{min-height:56px;height:auto;padding-top:8px;padding-bottom:8px;gap:8px}.topbar>div:first-child{min-width:0;flex-wrap:wrap}.system{flex-shrink:0}footer{padding-bottom:calc(13px + env(safe-area-inset-bottom))}}
+
+
+/* M28: native-feeling mobile workspace navigation */
+.mobile-nav{display:none}
+.topbar-account{display:none}
+@media(max-width:650px){
+  .sidebar{display:none}
+  .mobile-nav{position:fixed;z-index:40;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:7px 12px calc(7px + env(safe-area-inset-bottom));border-top:1px solid #29403f;background:rgba(9,16,20,.97);backdrop-filter:blur(18px)}
+  .mobile-nav-item{position:relative;display:flex;min-width:0;min-height:52px;flex-direction:column;align-items:center;justify-content:center;gap:4px;border:1px solid transparent;border-radius:10px;background:transparent;color:#82979a;font-size:10px;font-weight:650}
+  .mobile-nav-item.active{border-color:#315b59;background:#142725;color:#8ce9dc}
+  .mobile-nav-item small{position:absolute;top:3px;right:calc(50% - 29px);min-width:16px;padding:2px 4px;border-radius:99px;background:#24413e;color:#a8f1dc;font:8px 'DM Mono',monospace;text-align:center}
+  .main{width:100%;padding-bottom:calc(68px + env(safe-area-inset-bottom))}
+  .content{padding-bottom:24px}
+  .topbar{position:sticky;top:0;z-index:20;background:rgba(9,12,16,.94);backdrop-filter:blur(12px)}
+  .topbar-account{display:inline-flex;align-items:center;justify-content:center;min-height:30px;padding:5px 9px;border:1px solid #34514f;border-radius:7px;background:#142321;color:#9ce9df;font-size:9px;font-weight:700}
+  .topbar .system{gap:7px}
+  .topbar .system-label{display:none}
+  .topbar .avatar{display:none}
+}
