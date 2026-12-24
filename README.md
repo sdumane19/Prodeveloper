@@ -110,3 +110,12 @@ Available endpoints:
 Passwords are stored using Node's scrypt password hashing with unique salts. Session tokens are random, stored as SHA-256 hashes, and sent only in HttpOnly, SameSite=Strict cookies (Secure in production). Account-changing routes verify the request Origin. Project reads and writes are scoped to the authenticated user in SQL. The health endpoint reports whether database configuration is present.
 
 This is the server-side foundation only: the browser UI does not yet include sign-up/sign-in screens or automatic migration/sync of local projects. Cloud storage remains unavailable until an operator provisions PostgreSQL, configures the environment variables, and deploys the updated server. Use HTTPS in production, keep database credentials server-side, and configure a least-privilege database user.
+
+
+## Workspace account interface and cloud sync
+
+The workspace now includes a sign-in/create-account dialog, restores an existing session on load, and provides a manual **Sync cloud** action in My Projects. After successful sign-in, local projects are uploaded to the signed-in account and cloud projects not already present locally are merged into the workspace. Each synced local project stores its cloud record ID so later syncs update the existing record.
+
+Cloud sync is intentionally manual; editing or deleting a local project does not silently change the cloud copy. A local delete does not delete the cloud record. Use the cloud API with an authenticated session for cloud-side deletion when that UI is added.
+
+The interface requires the PostgreSQL account API described above to be deployed and configured. Until `DATABASE_URL` and `PROMPTX_ALLOWED_ORIGINS` are configured on the server, account requests will report that cloud storage is unavailable. This repository does not include a hosted database or production deployment credentials.
