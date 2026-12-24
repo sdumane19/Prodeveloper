@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, ArrowUpRight, Bot, Check, ChevronRight, Command, Cpu, Database, FolderKanban, Gamepad2, Globe2, History, Layers3, Pencil, Plus, RefreshCw, Rocket, Save, Server, ShieldCheck, Smartphone, Sparkles, Trash2, WandSparkles } from 'lucide-react';
 
 type BuildType = 'App' | 'Website' | '2D Game' | '3D Game';
@@ -18,6 +18,7 @@ type GeneratedFile = { path: string; language: string; purpose: string; content:
 type AccountUser = { id: string; email: string; createdAt: string };
 type BuildResult = { status: 'passed' | 'failed'; engine: string; exitCode: number; durationMs: number; checks: { name: string; status: 'passed' | 'failed' | 'skipped'; details: string }[]; output: string };
 type SystemHealth = { ok: boolean; service: string; aiConfigured: boolean; buildRunnerEnabled: boolean; accountStorageConfigured: boolean; accountStorageConnected: boolean };
+type PreviewMessage = { type: 'promptx-preview-error'; message: string; source?: string; line?: number };
 
 const starters = [
   { title: 'Mobile app', icon: Smartphone, prompt: 'Build a mobile app with user accounts, a clean dashboard and useful everyday tools.' },
@@ -27,19 +28,23 @@ const starters = [
 const roadmap = ['Workspace', 'AI planning API', 'Code generation', 'Isolated build runner', 'Live preview and QA', 'GitHub sync and export'];
 
 
-function createStaticPreview(files: GeneratedFile[]) {
+function createInteractivePreview(files: GeneratedFile[]) {
   const page = files.find(file => file.path === 'index.html' || file.path.endsWith('/index.html'));
   if (!page) return null;
-  let html = page.content
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, '')
-    .replace(/<iframe\b[^>]*>[\s\S]*?<\/iframe\s*>/gi, '')
-    .replace(/<(?:object|embed|base)\b[^>]*>/gi, '');
+  let html = page.content.replace(/<iframe\b[^>]*>[\s\S]*?<\/iframe\s*>/gi, '').replace(/<(?:object|embed|base)\b[^>]*>/gi, '').replace(/<form\b/gi, '<div data-promptx-form-blocked="true"').replace(/<\/form\s*>/gi, '</div>');
+  const scripts = files.filter(file => file.path.endsWith('.js') && !file.path.endsWith('.min.js'));
+  html = html.replace(/<script\b([^>]*)src=["']([^"']+)["']([^>]*)>\s*<\/script\s*>/gi, (tag, before, src, after) => {
+    if (/^(?:https?:|\/\/|data:)/i.test(src)) return '';
+    const wanted = src.split(/[?#]/)[0].replace(/^\.\//, '');
+    const match = scripts.find(file => file.path === wanted || file.path.endsWith('/' + wanted.split('/').pop()));
+    if (!match || /type=["']module["']/i.test(before + after)) return '';
+    return '<script>' + match.content.replace(/<\/script/gi, '<\\/script') + '</script>';
+  });
   const css = files.filter(file => file.path.endsWith('.css')).map(file => file.content.replace(/<\/style/gi, '<\\/style')).join('\n');
-  const policy = '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'none\'; connect-src \'none\'; img-src data: blob:; style-src \'unsafe-inline\'; font-src data:; media-src data:; frame-src \'none\'; object-src \'none\'; base-uri \'none\'; form-action \'none\'">';
-  const styles = css ? '<style>' + css + '</style>' : '';
-  const injected = policy + styles;
-  if (/<head\b[^>]*>/i.test(html)) html = html.replace(/<head\b[^>]*>/i, match => match + injected);
-  else html = '<head>' + injected + '</head>' + html;
+  const bridge = '<script>(() => { const report = (message, source, line) => { try { parent.postMessage({ type: "promptx-preview-error", message: String(message).slice(0, 500), source: String(source || "").slice(0, 300), line: Number(line) || 0 }, "*"); } catch (_) {} }; window.addEventListener("error", event => report(event.message || "Runtime error", event.filename, event.lineno)); window.addEventListener("unhandledrejection", event => report(event.reason && (event.reason.message || event.reason) || "Unhandled promise rejection", "", 0)); })();</script>';
+  const policy = '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; connect-src \'none\'; img-src data: blob:; style-src \'unsafe-inline\'; font-src data:; media-src data:; frame-src \'none\'; object-src \'none\'; base-uri \'none\'; form-action \'none\'">';
+  const injected = policy + (css ? '<style>' + css + '</style>' : '') + bridge;
+  if (/<head\b[^>]*>/i.test(html)) html = html.replace(/<head\b[^>]*>/i, match => match + injected); else html = '<head>' + injected + '</head>' + html;
   return html;
 }
 
@@ -129,6 +134,9 @@ export default function App() {
   const [systemCheckedAt, setSystemCheckedAt] = useState<number | null>(null);
   const [systemLoading, setSystemLoading] = useState(false);
   const [systemError, setSystemError] = useState('');
+  const [previewRevision, setPreviewRevision] = useState(0);
+  const [previewErrors, setPreviewErrors] = useState<PreviewMessage[]>([]);
+  const previewFrame = useRef<HTMLIFrameElement | null>(null);
   const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(false);
   const [plan, setPlan] = useState<Plan | null>(null);
@@ -137,11 +145,20 @@ export default function App() {
   const [building, setBuilding] = useState(false);
   const [buildResult, setBuildResult] = useState<BuildResult | null>(null);
   const name = useMemo(() => prompt.trim().split(/\s+/).slice(0, 4).join(' ') || 'New project', [prompt]);
-  const previewDocument = useMemo(() => createStaticPreview(generatedFiles), [generatedFiles]);
+  const previewDocument = useMemo(() => createInteractivePreview(generatedFiles), [generatedFiles]);
 
   useEffect(() => {
     try { localStorage.setItem('promptx.projects.v1', JSON.stringify(projects)); } catch { setNotice('Storage is full. Export a project archive before saving more files.'); }
   }, [projects]);
+
+  useEffect(() => {
+    const receivePreviewMessage = (event: MessageEvent) => {
+      if (event.source !== previewFrame.current?.contentWindow || !event.data || event.data.type !== 'promptx-preview-error') return;
+      setPreviewErrors(current => [...current, event.data as PreviewMessage].slice(-20));
+    };
+    window.addEventListener('message', receivePreviewMessage);
+    return () => window.removeEventListener('message', receivePreviewMessage);
+  }, []);
 
   useEffect(() => {
     fetch('/api/auth/me', { credentials: 'same-origin' }).then(response => response.ok ? response.json() : null).then(data => { if (data?.user) setAccountUser(data.user as AccountUser); }).catch(() => {});
@@ -410,8 +427,10 @@ export default function App() {
           <button className="primary" onClick={exportProject}><ArrowUpRight size={15}/> Export project archive</button>
         </div>}
         {previewDocument && (kind === 'App' || kind === 'Website') && <div className="preview-panel">
-          <div className="preview-heading"><div><div className="eyebrow"><span/> MILESTONE 6 · SAFE WEB PREVIEW</div><h2>Browser preview</h2><p>Static HTML preview with scripts, network requests and embedded frames disabled.</p></div><span className="preview-state"><Check size={12}/> SANDBOXED</span></div>
-          <iframe className="live-preview" title="PROMPTX static project preview" sandbox="" referrerPolicy="no-referrer" srcDoc={previewDocument}/>
+          <div className="preview-heading"><div><div className="eyebrow"><span/> MILESTONE 8 · INTERACTIVE WEB PREVIEW</div><h2>Live browser preview</h2><p>Local generated JavaScript runs in an isolated iframe. Network access, external scripts, forms and navigation are blocked.</p></div><span className="preview-state"><Check size={12}/> ISOLATED</span></div>
+          <div className="preview-toolbar"><span><Activity size={13}/> {previewErrors.length ? previewErrors.length + ' runtime issue(s) reported' : 'Preview runtime ready'}</span><button onClick={() => { setPreviewErrors([]); setPreviewRevision(value => value + 1); }}><RefreshCw size={13}/> Refresh preview</button></div>
+          <iframe key={previewRevision} ref={previewFrame} className="live-preview" title="PROMPTX interactive project preview" sandbox="allow-scripts" referrerPolicy="no-referrer" srcDoc={previewDocument}/>
+          {previewErrors.length > 0 && <div className="preview-errors"><b>PREVIEW CONSOLE</b>{previewErrors.map((error,index)=><article key={index}><strong>{error.message}</strong><small>{error.source || 'Generated preview'}{error.line ? ' · line ' + error.line : ''}</small></article>)}</div>}
         </div>}
         {generatedFiles.length > 0 && <div className="generated-panel">
           <div className="section-heading"><b>GENERATED PROJECT FILES</b><span>{generatedFiles.length} files · review before use</span></div>
