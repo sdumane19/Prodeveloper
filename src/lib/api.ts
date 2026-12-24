@@ -1,3 +1,5 @@
+import { isNativeApp, readMobileToken } from './mobile-session';
+
 const configuredApiBase = import.meta.env.VITE_API_BASE_URL?.trim() || '';
 
 function resolveApiUrl(path: string): string {
@@ -23,11 +25,18 @@ function resolveApiUrl(path: string): string {
   return new URL(path, base.origin).toString();
 }
 
-export function apiFetch(path: string, init?: RequestInit): Promise<Response> {
+export async function apiFetch(path: string, init?: RequestInit): Promise<Response> {
+  const native = isNativeApp();
+  const headers = new Headers(init?.headers);
+  if (native) {
+    const token = await readMobileToken();
+    if (token) headers.set('Authorization', 'Bearer ' + token);
+  }
   return fetch(resolveApiUrl(path), {
     ...init,
-    // Keep browser cookie behavior unchanged. Native authentication is a separate
-    // server/client integration milestone and must not weaken the session cookie.
-    credentials: init?.credentials ?? 'same-origin'
+    headers,
+    // Browser cookie sessions remain same-origin. Native clients use only their
+    // dedicated bearer session and never depend on WebView cookies.
+    credentials: native ? 'omit' : (init?.credentials ?? 'same-origin')
   });
 }
