@@ -21,6 +21,7 @@ type BuildResult = { status: 'passed' | 'failed'; engine: string; exitCode: numb
 type SystemHealth = { ok: boolean; service: string; aiConfigured: boolean; buildRunnerEnabled: boolean; accountStorageConfigured: boolean; accountStorageConnected: boolean };
 type PreviewMessage = { type: 'promptx-preview-error'; message: string; source?: string; line?: number };
 type RepairResult = { summary: string; files: GeneratedFile[] };
+type GenerationReport = { fileCount: number; totalCharacters: number; checks: { name: string; status: 'passed' | 'recommended' | 'failed' }[] };
 
 const starters = [
   { title: 'Mobile app', icon: Smartphone, prompt: 'Build a mobile app with user accounts, a clean dashboard and useful everyday tools.' },
@@ -148,6 +149,7 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [plan, setPlan] = useState<Plan | null>(null);
   const [generatedFiles, setGeneratedFiles] = useState<GeneratedFile[]>([]);
+  const [generationReport, setGenerationReport] = useState<GenerationReport | null>(null);
   const [editorFilePath, setEditorFilePath] = useState('');
   const [editorDraft, setEditorDraft] = useState('');
   const [editorSavedContent, setEditorSavedContent] = useState('');
@@ -512,6 +514,7 @@ export default function App() {
     setGenerating(true);
     setNotice("");
     setGeneratedFiles([]);
+    setGenerationReport(null);
     try {
       const response = await fetch("/api/generate", {
         method: "POST",
@@ -522,7 +525,8 @@ export default function App() {
       if (!response.ok) throw new Error(data.message || "Could not generate project files.");
       setEditorFilePath('');
       setGeneratedFiles(data.files as GeneratedFile[]);
-      setNotice("Source files generated. Review them before exporting or building.");
+      setGenerationReport((data.generationReport || null) as GenerationReport | null);
+      setNotice("Source files generated and checked. Review them before exporting or building.");
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Could not connect to the code-generation service.");
     } finally {
@@ -655,6 +659,12 @@ export default function App() {
           <button className="primary" onClick={generateCode} disabled={generating}><Cpu size={15}/> {generating ? "Generating files..." : "Generate source code"} <ArrowUpRight size={15}/></button>
         </div>}
 
+
+        {generationReport && <div className="generation-report">
+          <div className="generation-report-heading"><div><div className="eyebrow"><span/> GENERATION QUALITY CHECK</div><strong>{generationReport.fileCount} files · {generationReport.totalCharacters.toLocaleString()} characters</strong></div><span>REVIEW</span></div>
+          <div className="generation-report-checks">{generationReport.checks.map(check => <div key={check.name}><span className={check.status === 'passed' ? 'generation-check passed' : 'generation-check recommended'}>{check.status === 'passed' ? '✓' : '•'}</span><span>{check.name}</span><small>{check.status === 'passed' ? 'Passed' : 'Recommended'}</small></div>)}</div>
+          <p>These checks confirm the expected project entry points exist. Run the build/preview checks and review the source before relying on the generated project.</p>
+        </div>}
         {generatedFiles.length > 0 && <div className="export-panel">
           <div><div className="eyebrow"><span/> MILESTONE 6 · PROJECT EXPORT</div><h2>Take your source files with you.</h2><p>Download a TAR archive containing the generated files and a PROMPTX project manifest. Extract it locally to continue development.</p></div>
           <button className="primary" onClick={exportProject}><ArrowUpRight size={15}/> Export project archive</button>
