@@ -59,3 +59,9 @@ jobs:
           POSTGRES_PASSWORD: promptx_ci_password_1234567890
           PROMPTX_ALLOWED_ORIGINS: https://promptx.example
         run: docker compose --env-file .env.production.example -f compose.production.yaml config --quiet
+
+      - name: Check operational shell scripts
+        run: |
+          bash -n ops/backup-postgres.sh
+          bash -n ops/verify-postgres-backup.sh
+          bash -n ops/check-production-health.sh
