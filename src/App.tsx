@@ -157,8 +157,9 @@ export default function App() {
           <button className="primary" onClick={buildProject} disabled={building}><Rocket size={15}/> {building ? 'Building safely...' : 'Run isolated build check'}</button>
         </div>}
         {buildResult && <div className={buildResult.status === 'passed' ? 'build-result passed' : 'build-result failed'}>
-          <div><b>{buildResult.status === 'passed' ? 'BUILD CHECK PASSED' : 'BUILD CHECK FAILED'}</b><span>{buildResult.engine} · exit code {buildResult.exitCode}</span></div>
-          <pre>{buildResult.output}</pre>
+          <div><b>{buildResult.status === 'passed' ? 'QA CHECKS PASSED' : 'QA FOUND ISSUES'}</b><span>{buildResult.engine} · exit code {buildResult.exitCode} · {(buildResult.durationMs / 1000).toFixed(1)}s</span></div>
+          <div className="qa-checks">{buildResult.checks.map((check,i)=><article key={i} className={'qa-check ' + check.status}><span>{check.status === 'passed' ? '✓' : check.status === 'failed' ? '!' : '–'}</span><div><b>{check.name}</b><small>{check.details}</small></div><em>{check.status}</em></article>)}</div>
+          <details className="qa-output"><summary>Godot validation output</summary><pre>{buildResult.output}</pre></details>
         </div>}
         <div className="section-heading"><b>START WITH A TEMPLATE</b><span>Choose a direction</span></div>
         <div className="starter-grid">{starters.map(item => <button className="starter" key={item.title} onClick={() => setPrompt(item.prompt)}><div><item.icon size={18}/></div><span><b>{item.title}</b><small>{item.prompt}</small></span><ChevronRight size={16}/></button>)}</div>
