@@ -175,8 +175,10 @@ export function isSameOriginRequest(req) {
   if (!origin) return false;
   try {
     const parsed = new URL(origin);
-    const host = (req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim().split(':')[0];
-    return parsed.hostname === host;
+    const configured = (process.env.PROMPTX_ALLOWED_ORIGINS || '').split(',').map(value => value.trim()).filter(Boolean);
+    if (configured.length) return configured.includes(parsed.origin);
+    const host = (req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
+    return parsed.host === host;
   } catch {
     return false;
   }
