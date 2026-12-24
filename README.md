@@ -344,3 +344,8 @@ This milestone is a PWA foundation, not native Android/iOS packaging. Capacitor 
 The repository now declares aligned Capacitor 8.7.x Core, Android and iOS packages, the local Capacitor CLI, a `capacitor.config.ts` targeting the Vite `dist` output, and scripts to add/sync/open native platform projects. The TypeScript Vite client declaration was also added to keep the PWA production build type-safe. See `docs/CAPACITOR_SETUP.md` for native project generation and required integration gates.
 
 The Android and iOS project folders have not yet been generated or device-tested. Native API routing and authentication are not ready: the current workspace uses same-origin `/api` requests and browser session cookies, which need a dedicated mobile-safe API/auth design before packaged apps can sign in or sync. No app-store build or release is claimed.
+
+
+## Milestone 26 — Native secure authentication
+
+PROMPTX now includes a Capacitor 8-compatible secure-storage adapter for native Android/iOS sessions. Native sign-in and registration use the dedicated mobile auth endpoints, store bearer tokens through the native secure-storage plugin (Android Keystore-backed encryption and iOS Keychain), attach bearer authorization to API requests, and revoke/remove the session on sign-out. Browser authentication remains cookie-based and does not use the plugin's browser storage fallback. See [Capacitor setup](docs/CAPACITOR_SETUP.md) for installation, Android backup exclusions and required device verification. Native shells are not yet built or device-verified.
