@@ -3,6 +3,7 @@ name: Publish PROMPTX containers
 on:
   push:
     branches: [main]
+    tags: ['v*']
     paths:
       - 'Dockerfile'
       - 'Dockerfile.web'
@@ -12,8 +13,6 @@ on:
       - 'server/**'
       - 'package.json'
       - '.github/workflows/publish-container.yml'
-  push:
-    tags: ['v*']
   workflow_dispatch:
 
 permissions:
@@ -37,7 +36,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Prepare image metadata
+      - name: Prepare API image metadata
         id: meta
         uses: docker/metadata-action@v5
         with:
@@ -45,7 +44,6 @@ jobs:
           tags: |
             type=raw,value=latest
             type=sha,prefix=sha-
-            type=ref,event=tag
             type=ref,event=tag
 
       - name: Build and publish API image
@@ -57,7 +55,7 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
 
-      - name: Smoke-test published image startup
+      - name: Smoke-test published API image
         run: |
           IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}:sha-${GITHUB_SHA::7}"
           docker pull "$IMAGE"
@@ -71,6 +69,7 @@ jobs:
           tags: |
             type=raw,value=latest
             type=sha,prefix=sha-
+            type=ref,event=tag
 
       - name: Build and publish frontend image
         uses: docker/build-push-action@v6
