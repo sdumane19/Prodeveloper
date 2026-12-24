@@ -51,8 +51,12 @@ The build runner is opt-in. Install Docker on the machine running the API and co
 
 The runner currently supports Godot 2D/3D projects only. Each check uses a temporary folder and a separate container with networking disabled, a read-only container filesystem, CPU/memory/process limits, dropped Linux capabilities, and a 90-second timeout. The temporary project is deleted after the check. This is a development baseline, not a guarantee against every container escape; use a dedicated isolated worker host for public production workloads. Never mount the Docker socket into generated project containers.
 
-## Automated QA and preview status
-The QA report checks that `project.godot` exists, the configured `res://` main scene is included, scene resource references resolve, and at least one `.tscn` scene is present. If these checks pass and the trusted Docker runner is configured, Godot 4 runs headless editor import/parse validation. The API returns named checks, statuses, details, elapsed time and bounded engine output. This is not a graphical live preview and does not certify gameplay behavior. A graphical preview/export pipeline remains a later milestone.
+## Automated QA, preview and export status
+The QA report checks that `project.godot` exists, the configured `res://` main scene is included, scene resource references resolve, and at least one `.tscn` scene is present. If these checks pass and the trusted Docker runner is configured, Godot 4 runs headless editor import/parse validation. The API returns named checks, statuses, details, elapsed time and bounded engine output.
+
+For App and Website projects, the workspace can display a static preview when generated files include `index.html`. The preview runs in a sandboxed iframe with scripts, network access, forms, embedded frames and external resource loading restricted by sandbox/CSP policy. Generated CSS files are inlined for display. This is intentionally not a full interactive runtime: JavaScript-dependent features and backend calls will not work in this preview.
+
+Generated project files can be exported from the browser as a `.tar` source archive with a `PROMPTX-PROJECT.json` manifest. Extract the archive to continue development locally. This export contains source files only; it does not install dependencies, compile native applications, or publish to app stores. Native Godot game preview/export and one-click publishing remain future work.
 
 ## Architecture
 - `src/` — React workspace
@@ -69,8 +73,8 @@ The planning and generation services treat user briefs and generated files as un
 3. Code generation with reviewable files
 4. Isolated Godot validation runner (initial implementation)
 5. Automated Godot project QA (initial implementation)
-6. Safe live preview/export pipeline and QA repair
-6. GitHub sync, export and publishing
+6. Sandboxed static web preview and source archive export (initial implementation)
+7. Native game preview, export pipelines, QA repair and publishing
 
 PROMPTX AI is a developing product foundation. It does not yet generate full applications or commercial-scale games automatically.
 
@@ -87,4 +91,4 @@ Content-Type: application/json
 }
 ```
 
-The endpoint returns a bounded set of reviewable source files (`path`, `language`, `purpose`, and `content`). It validates relative paths, rejects hidden/secret locations, limits the response to 8 files and 60 KB total, and never executes generated code. The workspace displays the returned files for review. A separate isolated build worker, validation pipeline, and export flow are still future milestones.
+The endpoint returns a bounded set of reviewable source files (`path`, `language`, `purpose`, and `content`). It validates relative paths, rejects hidden/secret locations, limits the response to 8 files and 60 KB total, and never executes generated code. The workspace displays the returned files for review. A separate isolated build worker and validation pipeline are available as initial foundations; native game export and publishing remain future milestones.
