@@ -288,3 +288,10 @@ The code-generation API starts a short-lived background job and returns a random
 The `POST /api/qa` endpoint checks App and Website projects without executing their code. It validates bounded, safe relative file paths and reports HTML entry point, page title, responsive viewport metadata, semantic landmarks, local stylesheet presence, local asset references, classic JavaScript syntax (parse-only), and balanced CSS blocks. Reports include passed, failed and warning checks plus a concise summary. Recommendations such as missing accessibility-oriented document structure are warnings; missing entry points, unresolved local assets, JavaScript parse errors and malformed CSS block structure are failures.
 
 This is static validation, not a full browser compatibility or end-to-end test. JavaScript is parsed but never executed by the QA endpoint. External services, browser-specific behavior, module bundlers, backend routes and visual design still require manual preview and testing. Godot projects continue to use the separate isolated Godot build runner.
+
+
+### Milestone 16 — Sandboxed browser interaction audit
+
+The interactive preview includes a browser-side audit command. It inspects the rendered page for accessible names on buttons, usable link destinations and in-page targets, labels on input/select/textarea controls, and basic form-container structure. It reports control counts and pass/warning/fail results in the workspace. The preview continues to block network requests, form submission, top-level navigation and embedded frames.
+
+The audit runs inside the preview iframe and sends only a bounded summary to the parent workspace. It does not click controls, submit forms, validate business logic, call backend APIs or prove that every button action works. Treat it as a browser DOM smoke audit, not full end-to-end testing. The previous static source QA remains available separately.
