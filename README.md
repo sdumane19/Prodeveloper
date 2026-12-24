@@ -257,4 +257,4 @@ The OAuth flow uses a random, single-use state value stored against the signed-i
 - `GET /api/integrations/github/repositories` — list up to 50 recently updated public repositories.
 - `POST /api/integrations/github/disconnect` — remove the stored connection.
 
-This is the first integration layer, not full source synchronization: repository creation, commits/push, pull, private repository access, GitHub App installation, and production OAuth verification are not included yet. The API requires PostgreSQL and HTTPS in production. Test with a dedicated GitHub OAuth App and test account before enabling it for users.
+The workspace can now create public repositories and browse the user's recently updated public repositories. Source-file publishing/commits, pull/sync, private repository access, GitHub App installation, and production OAuth verification are not included yet. The API requires PostgreSQL and HTTPS in production. Test with a dedicated GitHub OAuth App and test account before enabling it for users.
