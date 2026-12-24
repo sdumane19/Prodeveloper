@@ -40,8 +40,8 @@ Run the API alone:
 npm run start
 ```
 
-## Project storage and version history\nThe workspace stores project plans, prompts and generated source files in the current browser's local storage. Users can reopen, rename or delete projects and restore one of the latest 12 snapshots. Individual projects can be exported as `.promptx.json` backups and imported again with basic schema, file-count, size and safe-path validation. This is device/browser-local storage, not cloud sync: projects do not automatically appear on another device or browser, and clearing site data can remove them. Export important source archives as backups. Secure user-account storage and direct GitHub repository sync are future integrations; the ChatGPT GitHub connection used to develop this repository is not an authentication system for PROMPTX end users.\n\n## API
-- `GET /api/health` — reports service status and whether an AI key is configured.
+## Project storage and version history\nThe workspace stores project plans, prompts and generated source files in browser local storage and supports project history, `.promptx.json` backup/import, account screens and a manual cloud-sync action. Cloud sync requires a configured PostgreSQL database and a deployed API. The ChatGPT GitHub connection used to develop this repository is not an authentication system for PROMPTX end users.\n\n## API
+- `GET /api/health` — reports API status, AI/build configuration, and PostgreSQL connectivity when configured.
 - `POST /api/plan` — accepts JSON: `{ "kind": "3D Game", "prompt": "..." }`; returns a structured project plan.
 - `POST /api/generate` — returns reviewable project source files from a brief and approved plan.
 - `POST /api/build` — runs static project checks and, when those pass, Godot headless import/parse validation in an isolated Docker container.
@@ -109,12 +109,12 @@ Available endpoints:
 
 Passwords are stored using Node's scrypt password hashing with unique salts. Session tokens are random, stored as SHA-256 hashes, and sent only in HttpOnly, SameSite=Strict cookies (Secure in production). Account-changing routes verify the request Origin. Project reads and writes are scoped to the authenticated user in SQL. The health endpoint reports whether database configuration is present.
 
-This is the server-side foundation only: the browser UI does not yet include sign-up/sign-in screens or automatic migration/sync of local projects. Cloud storage remains unavailable until an operator provisions PostgreSQL, configures the environment variables, and deploys the updated server. Use HTTPS in production, keep database credentials server-side, and configure a least-privilege database user.
+The browser UI includes sign-up/sign-in screens and a manual cloud-sync action. Cloud storage remains unavailable until an operator provisions PostgreSQL, configures the environment variables, and deploys the updated server. Use HTTPS in production, keep database credentials server-side, and configure a least-privilege database user. The API health endpoint now checks actual database connectivity and returns HTTP 503 when a configured database is unreachable. The server also closes its database pool during SIGTERM/SIGINT shutdown.
 
 
 ## Workspace account interface and cloud sync
 
-The workspace now includes a sign-in/create-account dialog, restores an existing session on load, and provides a manual **Sync cloud** action in My Projects. After successful sign-in, local projects are uploaded to the signed-in account and cloud projects not already present locally are merged into the workspace. Each synced local project stores its cloud record ID so later syncs update the existing record.
+The workspace includes a sign-in/create-account dialog, restores an existing session on load, and provides a manual **Sync cloud** action in My Projects. After successful sign-in, local projects are uploaded to the signed-in account and cloud projects not already present locally are merged into the workspace. Each synced local project stores its cloud record ID so later syncs update the existing record. If a saved cloud ID is not present for the current account, the client creates a new record owned by that account.
 
 Cloud sync is intentionally manual; editing or deleting a local project does not silently change the cloud copy. A local delete does not delete the cloud record. Use the cloud API with an authenticated session for cloud-side deletion when that UI is added.
 
@@ -126,3 +126,17 @@ The interface requires the PostgreSQL account API described above to be deployed
 The API uses separate in-memory request limits: authentication endpoints are limited to 10 requests per 15 minutes per source address, while ordinary API routes allow up to 240 requests per minute to avoid blocking normal project synchronization. These in-memory limits are a baseline for a single API process; multi-instance production deployments should use a shared rate-limit store and a trusted reverse-proxy configuration.
 
 The account helper tests run with `npm test` and cover session cookie flags, production Secure cookies, malformed cookie handling, and exact-origin validation. GitHub Actions runs these tests alongside JavaScript syntax checks and the frontend production build. Database-backed integration tests and production deployment checks are still outstanding.
+
+
+## Deployment readiness checks
+
+The `GET /api/health` endpoint now verifies PostgreSQL connectivity when a database is configured. It returns HTTP 503 if the database is configured but unreachable, and reports `accountStorageConnected` separately from `accountStorageConfigured`. The API closes its PostgreSQL pool on SIGTERM and SIGINT to support orderly container shutdown.
+
+Before enabling public account registration:
+1. Provision a managed PostgreSQL database and create a least-privilege application user.
+2. Set `DATABASE_URL`, `PROMPTX_DB_SSL=true` when the provider requires verified TLS, and `PROMPTX_ALLOWED_ORIGINS` to the exact deployed frontend origin.
+3. Deploy the API behind HTTPS and verify `GET /api/health` reports `accountStorageConnected: true`.
+4. Test registration, login, session restoration, project sync, account switching and logout using test accounts.
+5. Configure backups, database monitoring, shared rate limiting for multi-instance deployments, and an account recovery process before inviting real users.
+
+The current CI suite validates source syntax, account helper tests and the frontend build. It does not provision PostgreSQL or prove a production deployment. Do not store real user data until the deployment and database integration tests have been completed.
