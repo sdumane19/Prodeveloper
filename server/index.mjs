@@ -8,9 +8,8 @@ const MODEL = process.env.AI_MODEL || 'gpt-4.1-mini';
 const API_BASE = (process.env.AI_BASE_URL || 'https://api.openai.com/v1').replace(/\/$/, '');
 const API_KEY = process.env.AI_API_KEY;
 const MAX_BODY = 1_100_000;
-const WINDOW_MS = 60_000;
-const MAX_REQUESTS = 12;
 const hits = new Map();
+const RATE_POLICIES = { auth: { windowMs: 15 * 60_000, max: 10 }, api: { windowMs: 60_000, max: 240 } };
 
 const send = (res, status, payload, extraHeaders = {}) => {
   const body = JSON.stringify(payload);
@@ -24,15 +23,20 @@ const send = (res, status, payload, extraHeaders = {}) => {
   res.end(body);
 };
 
-function rateLimited(req) {
-  const key = req.socket.remoteAddress || 'unknown';
+function rateLimited(req, bucket = 'api') {
+  const policy = RATE_POLICIES[bucket] || RATE_POLICIES.api;
+  const key = (req.socket.remoteAddress || 'unknown') + ':' + bucket;
   const now = Date.now();
-  const recent = (hits.get(key) || []).filter(t => now - t < WINDOW_MS);
-  if (recent.length >= MAX_REQUESTS) return true;
+  const recent = (hits.get(key) || []).filter(t => now - t < policy.windowMs);
+  if (recent.length >= policy.max) return true;
   recent.push(now);
   hits.set(key, recent);
   if (hits.size > 2_000) {
-    for (const [ip, times] of hits) if (!times.some(t => now - t < WINDOW_MS)) hits.delete(ip);
+    for (const [entry, times] of hits) {
+      const entryBucket = entry.slice(entry.lastIndexOf(':') + 1);
+      const entryPolicy = RATE_POLICIES[entryBucket] || RATE_POLICIES.api;
+      if (!times.some(t => now - t < entryPolicy.windowMs)) hits.delete(entry);
+    }
   }
   return false;
 }
@@ -250,7 +254,8 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'GET' && url.pathname === '/api/health') {
     return send(res, 200, { ok: true, service: 'promptx-planning-api', aiConfigured: Boolean(API_KEY), buildRunnerEnabled: process.env.PROMPTX_BUILD_ENABLED === 'true', accountStorageConfigured: isAuthConfigured() });
   }
-  if (rateLimited(req)) return send(res, 429, { error: 'RATE_LIMITED', message: 'Too many requests. Please wait a minute and try again.' });
+  const rateBucket = url.pathname.startsWith('/api/auth/') ? 'auth' : 'api';
+  if (rateLimited(req, rateBucket)) return send(res, 429, { error: 'RATE_LIMITED', message: rateBucket === 'auth' ? 'Too many sign-in attempts. Please wait before trying again.' : 'Too many requests. Please wait a minute and try again.' });
   if (url.pathname.startsWith('/api/auth/') || url.pathname === '/api/projects' || url.pathname.startsWith('/api/projects/')) {
     try {
       await handleAccountRoutes(req, res, url);
