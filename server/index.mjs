@@ -676,6 +676,14 @@ const server = http.createServer(async (req, res) => {
       return send(res, 502, { error: 'GITHUB_CALLBACK_FAILED', message: 'GitHub connection could not be completed.' });
     }
   }
+
+  if (req.method === 'GET' && url.pathname === '/api/health') {
+    const accountStorage = await checkAuthStore();
+    const ready = !accountStorage.configured || accountStorage.connected;
+    return send(res, ready ? 200 : 503, { ok: ready, service: 'promptx-planning-api', aiConfigured: Boolean(API_KEY), buildRunnerEnabled: process.env.PROMPTX_BUILD_ENABLED === 'true', accountStorageConfigured: isAuthConfigured(), accountStorageConnected: accountStorage.connected });
+  }
+  const rateBucket = url.pathname.startsWith('/api/auth/') || url.pathname.startsWith('/api/integrations/github/') ? 'auth' : ['/api/repair', '/api/regenerate-file'].includes(url.pathname) ? 'repair' : 'api';
+  if (rateLimited(req, rateBucket)) return send(res, 429, { error: 'RATE_LIMITED', message: rateBucket === 'auth' ? 'Too many sign-in attempts. Please wait before trying again.' : rateBucket === 'repair' ? 'Too many AI repair requests. Please wait 15 minutes before trying again.' : 'Too many requests. Please wait a minute and try again.' });
   if (req.method === 'GET' && url.pathname.startsWith('/api/generation-jobs/')) {
     cleanGenerationJobs();
     const jobId = url.pathname.slice('/api/generation-jobs/'.length);
@@ -689,13 +697,6 @@ const server = http.createServer(async (req, res) => {
       ...(job.status === 'failed' ? { error: job.error } : {})
     });
   }
-  if (req.method === 'GET' && url.pathname === '/api/health') {
-    const accountStorage = await checkAuthStore();
-    const ready = !accountStorage.configured || accountStorage.connected;
-    return send(res, ready ? 200 : 503, { ok: ready, service: 'promptx-planning-api', aiConfigured: Boolean(API_KEY), buildRunnerEnabled: process.env.PROMPTX_BUILD_ENABLED === 'true', accountStorageConfigured: isAuthConfigured(), accountStorageConnected: accountStorage.connected });
-  }
-  const rateBucket = url.pathname.startsWith('/api/auth/') || url.pathname.startsWith('/api/integrations/github/') ? 'auth' : ['/api/repair', '/api/regenerate-file'].includes(url.pathname) ? 'repair' : 'api';
-  if (rateLimited(req, rateBucket)) return send(res, 429, { error: 'RATE_LIMITED', message: rateBucket === 'auth' ? 'Too many sign-in attempts. Please wait before trying again.' : rateBucket === 'repair' ? 'Too many AI repair requests. Please wait 15 minutes before trying again.' : 'Too many requests. Please wait a minute and try again.' });
   if (url.pathname.startsWith('/api/auth/') || url.pathname === '/api/projects' || url.pathname.startsWith('/api/projects/') || url.pathname.startsWith('/api/integrations/github/')) {
     try {
       await handleAccountRoutes(req, res, url);
