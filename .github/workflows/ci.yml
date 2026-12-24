@@ -46,6 +46,9 @@ jobs:
           DATABASE_URL: postgresql://promptx:promptx_ci_password@localhost:5432/promptx_ci
           PROMPTX_DB_SSL: 'false'
         run: npm test
+      - name: Test Android and iPhone build preflight
+        run: npm run test:mobile-preflight
+
       - name: Build frontend
         run: npm run build
       - name: Install Chromium for browser tests
