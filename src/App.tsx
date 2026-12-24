@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { Activity, ArrowUpRight, Bot, Check, ChevronRight, Command, Cpu, FolderKanban, Gamepad2, Globe2, Layers3, Plus, Rocket, ShieldCheck, Smartphone, Sparkles, WandSparkles } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Activity, ArrowUpRight, Bot, Check, ChevronRight, Command, Cpu, FolderKanban, Gamepad2, Globe2, History, Layers3, Pencil, Plus, Rocket, Save, ShieldCheck, Smartphone, Sparkles, Trash2, WandSparkles } from 'lucide-react';
 
 type BuildType = 'App' | 'Website' | '2D Game' | '3D Game';
 type Plan = {
@@ -12,7 +12,7 @@ type Plan = {
   milestones: { title: string; tasks: string[] }[];
   risks?: string[];
 };
-type Project = { id: number; name: string; kind: BuildType; prompt: string; status: string };
+type ProjectVersion = { id: number; savedAt: number; label: string; plan: Plan; files: GeneratedFile[] };\ntype Project = { id: number; name: string; kind: BuildType; prompt: string; status: string; plan: Plan; files: GeneratedFile[]; updatedAt: number; versions: ProjectVersion[] };
 type GeneratedFile = { path: string; language: string; purpose: string; content: string };
 type BuildResult = { status: 'passed' | 'failed'; engine: string; exitCode: number; durationMs: number; checks: { name: string; status: 'passed' | 'failed' | 'skipped'; details: string }[]; output: string };
 
@@ -110,7 +110,7 @@ function createTarArchive(files: GeneratedFile[], projectName: string) {
 export default function App() {
   const [prompt, setPrompt] = useState('');
   const [kind, setKind] = useState<BuildType>('App');
-  const [projects, setProjects] = useState<Project[]>([]);
+  const [projects, setProjects] = useState<Project[]>(() => {\n    try { const saved = localStorage.getItem('promptx.projects.v1'); return saved ? JSON.parse(saved) as Project[] : []; } catch { return []; }\n  });\n  const [activeProjectId, setActiveProjectId] = useState<number | null>(null);
   const [tab, setTab] = useState<'build' | 'projects'>('build');
   const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(false);
@@ -120,7 +120,7 @@ export default function App() {
   const [building, setBuilding] = useState(false);
   const [buildResult, setBuildResult] = useState<BuildResult | null>(null);
   const name = useMemo(() => prompt.trim().split(/\s+/).slice(0, 4).join(' ') || 'New project', [prompt]);
-  const previewDocument = useMemo(() => createStaticPreview(generatedFiles), [generatedFiles]);
+  const previewDocument = useMemo(() => createStaticPreview(generatedFiles), [generatedFiles]);\n\n  useEffect(() => {\n    try { localStorage.setItem('promptx.projects.v1', JSON.stringify(projects)); } catch { setNotice('Storage is full. Export a project archive before saving more files.'); }\n  }, [projects]);\n\n  function storeProject(project: Project, label: string, addVersion = true) {\n    setProjects(current => {\n      const existing = current.find(item => item.id === project.id);\n      const version: ProjectVersion = { id: Date.now(), savedAt: Date.now(), label, plan: project.plan, files: project.files };\n      const versions = addVersion ? [...(existing?.versions || project.versions || []), version].slice(-12) : (existing?.versions || project.versions || []);\n      const saved = { ...project, updatedAt: Date.now(), versions };\n      return [saved, ...current.filter(item => item.id !== project.id)];\n    });\n  }\n\n  function saveCurrentProject() {\n    if (!activeProjectId || !plan) return;\n    const existing = projects.find(item => item.id === activeProjectId);\n    if (!existing) return;\n    storeProject({ ...existing, name: plan.projectName || existing.name, kind, prompt: prompt.trim(), status: generatedFiles.length ? 'Source generated' : 'Plan ready', plan, files: generatedFiles }, 'Manual save');\n    setNotice('Project saved on this device.');\n  }\n\n  function openProject(project: Project) {\n    setActiveProjectId(project.id); setPrompt(project.prompt); setKind(project.kind); setPlan(project.plan); setGeneratedFiles(project.files || []); setBuildResult(null); setNotice('Project reopened from this device.'); setTab('build');\n  }\n\n  function renameProject(project: Project) {\n    const nextName = window.prompt('Rename project', project.name);\n    if (!nextName?.trim()) return;\n    storeProject({ ...project, name: nextName.trim() }, 'Project renamed', false);\n  }\n\n  function deleteProject(project: Project) {\n    if (!window.confirm('Delete ' + project.name + ' from this device? This cannot be undone.')) return;\n    setProjects(current => current.filter(item => item.id !== project.id));\n    if (activeProjectId === project.id) { setActiveProjectId(null); setPlan(null); setGeneratedFiles([]); }\n  }\n\n  function restoreVersion(project: Project, version: ProjectVersion) {\n    const restored = { ...project, plan: version.plan, files: version.files, status: version.files.length ? 'Source generated' : 'Plan ready' };\n    storeProject(restored, 'Restored: ' + version.label);\n    openProject({ ...restored, versions: project.versions });\n    setNotice('Version restored. A new snapshot was saved.');\n  }
 
   async function createProject() {
     if (prompt.trim().length < 12) {
@@ -226,6 +226,7 @@ export default function App() {
     <main className="main">
       <header className="topbar"><div><span>Workspace</span><i>/</i><b>{tab === 'build' ? 'New build' : 'My projects'}</b></div><div className="system"><span className="online-dot"/> Planning API ready <div className="avatar">PX</div></div></header>
       {tab === 'build' ? <section className="content">
+        {plan && <div className="save-project-bar"><span><Save size={14}/> {activeProjectId ? 'Project workspace' : 'Unsaved workspace'} · auto-saved locally</span><button onClick={saveCurrentProject} disabled={!activeProjectId}><Save size={14}/> Save snapshot</button></div>
         <div className="eyebrow"><span/> AI DEVELOPMENT WORKSPACE <em>PLANNING ENGINE</em></div>
         <h1>Turn your ideas<br/><strong>into real products.</strong></h1>
         <p className="intro">Describe your idea. PROMPTX will turn it into a structured product plan with features, architecture and development milestones.</p>
@@ -278,7 +279,8 @@ export default function App() {
         <p className="disclaimer">PROMPTX generates reviewable source files and can run isolated Godot validation when a trusted runner is configured. A sandboxed static web preview is available for generated HTML projects. Interactive runtime previews and native game previews are still in development.</p>
       </section> : <section className="content">
         <div className="eyebrow"><span/> YOUR WORKSPACE</div><h1>My <strong>projects.</strong></h1><p className="intro">Your product ideas, organized in one place.</p>
-        {projects.length === 0 ? <div className="empty"><FolderKanban size={30}/><b>No projects yet</b><small>Create your first project plan to get started.</small><button className="primary" onClick={() => setTab('build')}><Plus size={15}/> New project</button></div> : <div className="project-grid">{projects.map(p => <article className="project" key={p.id}><div><span>{p.kind}</span><small>{p.status}</small></div><h3>{p.name}</h3><p>{p.prompt}</p></article>)}</div>}
+        <div className="project-toolbar"><span>{projects.length} saved project{projects.length === 1 ? '' : 's'} · stored in this browser</span><button className="primary" onClick={() => { setActiveProjectId(null); setPrompt(''); setPlan(null); setGeneratedFiles([]); setTab('build'); }}><Plus size={15}/> New project</button></div>
+        {projects.length === 0 ? <div className="empty"><FolderKanban size={30}/><b>No projects yet</b><small>Create your first project plan to get started.</small></div> : <div className="project-grid">{projects.map(p => <article className="project" key={p.id}><div><span>{p.kind}</span><small>{p.status}</small></div><h3>{p.name}</h3><p>{p.prompt}</p><div className="project-meta"><span>Updated {new Date(p.updatedAt).toLocaleString()}</span><span>{p.files?.length || 0} files · {p.versions?.length || 0} versions</span></div><div className="project-actions"><button onClick={() => openProject(p)}><FolderKanban size={13}/> Open</button><button onClick={() => renameProject(p)}><Pencil size={13}/> Rename</button><button onClick={() => deleteProject(p)}><Trash2 size={13}/> Delete</button></div>{p.versions?.length > 0 && <details className="version-list"><summary><History size={13}/> Version history ({p.versions.length})</summary>{[...p.versions].reverse().map(v => <div className="version-row" key={v.id}><span><b>{v.label}</b><small>{new Date(v.savedAt).toLocaleString()} · {v.files.length} files</small></span><button onClick={() => restoreVersion(p, v)}>Restore</button></div>)}</details>}</article>)}</div>}
       </section>}
       <footer><span>PROMPTX AI</span><span>IMAGINE IT. PROMPT IT. BUILD IT.</span><span><Rocket size={12}/> BUILDING THE FUTURE</span></footer>
     </main>
