@@ -79,6 +79,10 @@ The planning and generation services treat user briefs and generated files as un
 PROMPTX AI is a developing product foundation. It does not yet generate full applications or commercial-scale games automatically.
 
 
+### Multi-stage AI generation
+
+Project generation now runs as an ordered pipeline: the AI first proposes a small file manifest, PROMPTX validates its paths and required entry points, and then generates each dependency-aware stage in sequence. Later stages receive the earlier generated source as context. Each stage must return exactly its assigned files; unexpected, missing, duplicate or unsafe paths are rejected. The final combined source is run through the existing project-level structural validator. The generation report shows each completed stage, its goal and file count. Generation remains bounded to 2–3 stages, 4–8 files, 16 KB per file and 60 KB total. This is sequential generation, not a guarantee of feature completeness; build/preview QA and human review remain necessary.
+
 ### AI generation quality gates
 
 The generation prompt now asks for a connected implementation rather than disconnected placeholder files. It emphasizes core user journeys, state/data flow, accessible responsive UI, meaningful states, consistent references and explicit integration boundaries. Godot projects must include a project configuration, a scene and a GDScript file; App and Website projects must include a semantic HTML entry point and local CSS. The API rejects missing required entry points and returns a generation report showing file count, character count and recommended quality checks. These checks are structural only: they do not prove that every feature works. Use the isolated Godot QA or browser preview and review the source before release.
